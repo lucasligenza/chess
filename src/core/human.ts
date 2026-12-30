@@ -5,9 +5,10 @@ import { uciOf } from './tactics'
 
 /** Maia-3 predicts the move a person of a given rating would play. It never searches: it is the "human" half of the trainer. */
 export const MAIA_LOW = 600, MAIA_HIGH = 2600
-const SIZE = { 'maia3-5m.bin': 10755531, 'ort.wasm': 14848852 }
+// The model is an ONNX file. The .wasm ending is only there because some hosts refuse to serve unknown file types.
+const SIZE = { 'maia3-5m.onnx.wasm': 10755531, 'ort.wasm': 14848852 }
 export type Load = { on: boolean; done: number; total: number; failed?: boolean }
-let load: Load = { on: false, done: 0, total: SIZE['maia3-5m.bin'] + SIZE['ort.wasm'] }
+let load: Load = { on: false, done: 0, total: SIZE['maia3-5m.onnx.wasm'] + SIZE['ort.wasm'] }
 const subs = new Set<() => void>()
 export const humanStatus = () => load
 export const onHuman = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
@@ -30,7 +31,7 @@ export const useSession = (o: typeof Ort, s: Ort.InferenceSession) => { ort = o;
 export function loadHuman() {
   return (session ??= (async () => {
     set({ on: true, done: 0, failed: false })
-    const [lib, wasm, model] = await Promise.all([import('onnxruntime-web/wasm'), grab('ort.wasm'), grab('maia3-5m.bin')])
+    const [lib, wasm, model] = await Promise.all([import('onnxruntime-web/wasm'), grab('ort.wasm'), grab('maia3-5m.onnx.wasm')])
     ort = lib
     ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm.buffer as ArrayBuffer
     const s = await ort.InferenceSession.create(model, { graphOptimizationLevel: 'basic', executionProviders: ['wasm'] })

@@ -10,7 +10,7 @@ import { nodeEngine } from './node-engine'
 
 const seconds = Number(process.argv[2] ?? 45)
 ort.env.wasm.numThreads = 1
-useSession(ort, await ort.InferenceSession.create(new Uint8Array(readFileSync('public/maia/maia3-5m.bin')), { graphOptimizationLevel: 'basic', executionProviders: ['wasm'] }))
+useSession(ort, await ort.InferenceSession.create(new Uint8Array(readFileSync('public/maia/maia3-5m.onnx.wasm')), { graphOptimizationLevel: 'basic', executionProviders: ['wasm'] }))
 const anchor: Bot = { id: 'sf1320', name: 'Stockfish limited to 1320', rating: 1320, blurb: '', elo: 1320, movetime: 60 }
 const human = BOTS.filter((b) => b.maia || b.wild), pairs = [...human.slice(1).map((b, i) => [human[i], b]), [BOTS.find((b) => b.id === 'cinder')!, anchor]]
 

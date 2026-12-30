@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 const URL_ = 'https://huggingface.co/bqrio/maia3-onnx/resolve/main/maia3-5m.fp16.onnx'
-const SHA = 'ca22fc3031975932e693f9758149302efc177749165443ed52de828add8864fa', to = 'public/maia/maia3-5m.bin'
+const SHA = 'ca22fc3031975932e693f9758149302efc177749165443ed52de828add8864fa', to = 'public/maia/maia3-5m.onnx.wasm'
 const ok = (b) => createHash('sha256').update(b).digest('hex') === SHA
 mkdirSync('public/maia', { recursive: true })
 if (existsSync(to) && ok(readFileSync(to))) process.exit(0)
