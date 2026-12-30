@@ -7,11 +7,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "prepare": "node scripts/copy-engine.mjs",
+    "prepare": "node scripts/copy-engine.mjs && node scripts/fetch-maia.mjs",
     "build:openings": "tsx scripts/build-openings.ts",
-    "build:puzzles": "tsx scripts/mine-puzzles.ts",
     "calibrate": "tsx scripts/calibrate.ts",
-    "check:content": "tsx scripts/check-content.ts"
+    "check:content": "tsx scripts/check-content.ts",
+    "fetch:maia": "node scripts/fetch-maia.mjs",
+    "import:puzzles": "tsx scripts/import-lichess.ts"
   },
   "repository": {
     "type": "git",
@@ -26,8 +27,10 @@
     "@fontsource-variable/figtree": "^6.0.0",
     "@fontsource/jersey-10": "^6.0.0",
     "chess.js": "^1.4.0",
+    "onnxruntime-web": "^1.31.1",
     "preact": "^11.3.0",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "ts-fsrs": "^5.4.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { Chess } from 'chess.js'
-import { exchange, fromUci, hanging, motifs } from '../src/core/tactics'
+import { exchange, fromUci, hanging, motifs, outlook } from '../src/core/tactics'
 import { explainMove, guardWarning, openingHabits } from '../src/core/explain'
 import { parseInfo, type Line } from '../src/core/uci'
 import { classify, winPct } from '../src/core/evalmath'
-import { newRating, pickMove, BOTS } from '../src/core/bots'
+import { expected, newRating, pickMove, BOTS } from '../src/core/bots'
 import { buildSession } from '../src/core/session'
+import { ofSrs, practiced } from '../src/core/mastery'
+import { encode, slot } from '../src/core/human'
+import { IDEA, loadPuzzles, targetRating, THEMES } from '../src/core/puzzles'
 import { defaults, hydrate, srsNext, streak, dayKey } from '../src/core/store'
 import { OPENINGS } from '../src/data/openings'
 
@@ -76,20 +79,53 @@ describe('training plan', () => {
     const s = defaults(); s.settings.focus = { play: 0, tactics: 3, vision: 0, openings: 0, middlegame: 0, endgame: 1 }
     expect(buildSession(s, now).map((t) => t.focus).sort()).toEqual(['endgame', 'tactics'])
   })
-  it('leans toward recent mistakes and puts due reviews first', () => {
+  it('leans toward recent mistakes and opens with tactics, then due reviews', () => {
     const s = defaults(); s.skills = Array.from({ length: 6 }, () => ({ at: now, skill: 'hanging' as const }))
-    s.cards = [{ id: 'a', fen: '', answer: '', note: '', skill: 'hanging', box: 0, due: now - 1, from: '' }]
+    s.cards = [{ id: 'a', fen: '', answer: '', note: '', skill: 'hanging', due: now - 1, from: '' }]
     const t = buildSession(s, now)
-    expect(t[0].focus).toBe('review'); expect(t.find((x) => x.focus === 'vision')?.detail).toContain('Extra time')
+    expect(t.slice(0, 2).map((x) => x.focus)).toEqual(['tactics', 'review']); expect(t.find((x) => x.focus === 'vision')?.detail).toContain('Extra time')
   })
   it('spaces reviews out and resets on a miss', () => {
-    const a = srsNext(undefined, true, now), b = srsNext(a, true, now)
-    expect(b.due).toBeGreaterThan(a.due); expect(srsNext(b, false, now).box).toBe(0)
+    const a = srsNext(undefined, true, now), b = srsNext(a, true, a.due)
+    expect(b.due - a.due).toBeGreaterThan(a.due - now); expect(srsNext(b, false, b.due).due - b.due).toBe(6e5)
   })
   it('counts streaks and loads old saves', () => {
     const s = defaults(); s.days = { [dayKey(now)]: { tactics: 1 }, [dayKey(now - 864e5)]: { play: 1 } }
     expect(streak(s, now)).toBe(2); expect(hydrate({ rating: 720, settings: { sound: false } })).toMatchObject({ rating: 720, settings: { sound: false, minutes: 20 } })
   })
+})
+
+describe('learning methods', () => {
+  const now = Date.now()
+  it('only recall after a gap raises a level', () => {
+    const a = practiced(undefined, true, now)
+    expect(practiced(a, true, now + 1000)).toBe(a)
+    let x = a; for (let i = 0; i < 6; i++) x = practiced(x, true, x.due)
+    expect(ofSrs(x, x.last).n).toBe(5); expect(ofSrs(practiced(x, false, x.due)).n).toBe(1)
+  })
+  it('aims puzzles at about four in five right', () => {
+    const s = defaults(); expect(expected(s.puzzle, targetRating(s))).toBeCloseTo(0.8, 1)
+  })
+  it('marks risky and winning squares', () => {
+    const o = outlook('rnb1kbnr/p1pp1ppp/8/1p2q3/2N1P3/3B4/PPP2PPP/R1BQK1NR w KQkq - 0 5', 'c4')
+    expect(o.get('e5')).toBe('win'); expect(o.get('b6')).toBe('risk'); expect(o.get('e3')).toBe('safe')
+  })
+})
+
+describe('human model input', () => {
+  it('mirrors the board for Black and finds the right output slot', () => {
+    expect(slot('e2e4', false)).toBe(12 * 64 + 28); expect(slot('e7e5', true)).toBe(12 * 64 + 28)
+    expect(slot('d7d8q', false)).toBe(4096 + 108); expect(slot('d2d1q', true)).toBe(4096 + 108)
+    const w = encode(new Chess('4k3/8/8/8/8/8/P7/4K3 w - - 0 1')), b = encode(new Chess('4k3/p7/8/8/8/8/8/4K3 b - - 0 1'))
+    expect([...w]).toEqual([...b])
+  })
+})
+
+describe('puzzles', () => {
+  it('every line is legal and every mate puzzle ends in mate', async () => {
+    const all = await loadPuzzles(); expect(all.length).toBeGreaterThan(3000)
+    for (const p of all) { const c = new Chess(p.fen); for (const u of p.line) c.move(fromUci(u)); if (p.theme.startsWith('mate') && !c.isCheckmate()) throw new Error(p.fen); if (!THEMES.some((t) => t.match.includes(p.theme)) || !IDEA[p.theme]) throw new Error(p.theme) }
+  }, 60000)
 })
 
 describe('openings', () => {

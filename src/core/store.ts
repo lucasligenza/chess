@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
+import { createEmptyCard, fsrs, Rating, State as Phase } from 'ts-fsrs'
 import type { Skill, Explanation } from './explain'
 
 export type Focus = 'play' | 'tactics' | 'vision' | 'openings' | 'middlegame' | 'endgame'
@@ -15,7 +16,7 @@ export interface Settings {
   voice: 'every' | 'mistakes' | 'quiet'
   style: 'show' | 'find'
   detail: 'short' | 'full'
-  guard: boolean; threats: boolean; loose: boolean; dots: boolean; evalBar: boolean
+  guard: boolean; threats: boolean; loose: boolean; prizes: boolean; why: boolean; outlook: boolean; grades: boolean; dots: boolean; evalBar: boolean
   minutes: number
   focus: Record<Focus, 0 | 1 | 2 | 3>
   adapt: boolean
@@ -23,17 +24,18 @@ export interface Settings {
   repertoire: string[]
   palette: string; tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sound: boolean
 }
-export interface Card { id: string; fen: string; answer: string; note: string; skill: Skill; box: number; due: number; from: string }
+export interface Card { id: string; fen: string; answer: string; note: string; skill: Skill; due: number; from: string; line?: string[]; srs?: Srs }
 export interface Ply { fen: string; uci: string; san: string; mine: boolean; cp?: number; ex?: Explanation }
 export interface Game { id: string; at: number; bot: string; side: 'w' | 'b'; result: 1 | 0 | 0.5; rated: boolean; opening: string; accuracy: number; plies: Ply[] }
-export interface Srs { box: number; due: number }
+/** Memory of one item: when it is due, how stable it is in days, how hard it has been, and whether the last try was right. */
+export interface Srs { due: number; s: number; d: number; reps: number; lapses: number; last: number; hit: boolean }
 export interface State {
   v: 1; updated: number; started: boolean
   rating: number; ratedGames: number; puzzle: number; history: { at: number; r: number; p: number }[]
   settings: Settings
   games: Game[]; cards: Card[]
-  lines: Record<string, Srs>; lessons: Record<string, number>
-  themes: Record<string, { seen: number; right: number }>
+  lines: Record<string, Srs>; lessons: Record<string, Srs>
+  themes: Record<string, { seen: number; right: number; recent?: string }>
   skills: { at: number; skill: Skill }[]
   days: Record<string, Partial<Record<Focus | 'review', number>>>
   seen: string[]
@@ -43,8 +45,8 @@ export interface State {
 export const defaults = (): State => ({
   v: 1, updated: 0, started: false, rating: 600, ratedGames: 0, puzzle: 600, history: [],
   settings: {
-    voice: 'every', style: 'show', detail: 'full', guard: true, threats: true, loose: false, dots: true, evalBar: true, minutes: 20,
-    focus: { play: 2, tactics: 3, vision: 2, openings: 1, middlegame: 1, endgame: 1 }, adapt: true, stretch: 0,
+    voice: 'every', style: 'show', detail: 'full', guard: true, threats: true, loose: true, prizes: true, why: true, outlook: true, grades: true, dots: true, evalBar: true, minutes: 20,
+    focus: { play: 2, tactics: 3, vision: 1, openings: 1, middlegame: 2, endgame: 1 }, adapt: true, stretch: 0,
     repertoire: ['italian', 'e4-rest', 'e5-black', 'qgd'],
     palette: 'ember', tilt: 52, pixel: 1.25, flat: false, effects: 2, coords: true, sound: true,
   },
@@ -92,10 +94,14 @@ export function streak(s: State, now = Date.now()) {
   return n
 }
 
-const GAPS = [0, 1, 3, 7, 16, 35, 80]
-export const srsNext = (x: Srs | undefined, ok: boolean, now = Date.now()): Srs => {
-  const box = ok ? Math.min((x?.box ?? 0) + 1, GAPS.length - 1) : 0
-  return { box, due: ok ? now + GAPS[box] * 864e5 : now + 6e5 }
+/** FSRS picks each gap from how well this item has stuck so far, aiming to bring it back at about a 90% chance of recall. */
+const memory = fsrs({ request_retention: 0.9, enable_short_term: false, maximum_interval: 365 })
+export const srsNext = (x: Srs | undefined, ok: boolean, at = Date.now()): Srs => {
+  // A device clock that moved back must not count as negative time.
+  const now = Math.max(at, x?.last ?? 0)
+  const { card } = memory.next({ ...createEmptyCard(now), ...(x?.reps ? { due: x.due, stability: x.s, difficulty: x.d, reps: x.reps, lapses: x.lapses, state: Phase.Review, last_review: x.last } : {}) }, now, ok ? Rating.Good : Rating.Again)
+  // A miss comes back within the same sitting, then the gaps grow again.
+  return { due: ok ? card.due.getTime() : now + 6e5, s: card.stability, d: card.difficulty, reps: card.reps, lapses: card.lapses + (!x?.reps && !ok ? 1 : 0), last: now, hit: ok }
 }
 export const dueCards = (s: State, now = Date.now()) => s.cards.filter((c) => c.due <= now)
 

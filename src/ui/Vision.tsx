@@ -5,14 +5,17 @@ import type { Mark } from '../board/scene'
 import { hanging, NAME } from '../core/tactics'
 import { loadPuzzles, type Puzzle } from '../core/puzzles'
 import { log, update, useStore } from '../core/store'
+import { ofVision, VISION_GOAL } from '../core/mastery'
 import { sfx } from '../core/sound'
-import { Btn, Panel, Screen, Table, go } from './bits'
+import { Btn, Panel, Pips, Screen, Table, go } from './bits'
 
 const TABS = [['loose', 'Loose pieces'], ['squares', 'Name the square'], ['knight', 'Knight routes']] as const
 export function Vision({ sub }: { sub?: string }) {
+  const s = useStore()
   const tab = TABS.some(([t]) => t === sub) ? sub! : 'loose'
   return <Screen title="Board vision" sub="Short drills that make you see threats without searching for them." wide>
-    <div class="chips">{TABS.map(([t, l]) => <button key={t} aria-pressed={tab === t} onClick={() => go('vision/' + t)}>{l}</button>)}</div>
+    <div class="chips">{TABS.map(([t, l]) => <button key={t} aria-pressed={tab === t} onClick={() => go('vision/' + t)}>{l} <Pips level={ofVision(s, t)} label={false} /></button>)}</div>
+    <p class="opening">Best {s.vision.best[tab] ?? 0}. {tab === 'squares' ? `Find ${VISION_GOAL[tab]} in 30 seconds` : `Get ${VISION_GOAL[tab]} in a row`} to master it.</p>
     {tab === 'loose' ? <Loose /> : tab === 'squares' ? <Squares /> : <Knight />}
   </Screen>
 }
@@ -21,7 +24,6 @@ const best = (k: string, v: number) => update((s) => ({ vision: { best: { ...s.v
 function Loose() {
   const [list, setList] = useState<Puzzle[]>([]), [n, setN] = useState(0), [run, setRun] = useState(0)
   useEffect(() => { loadPuzzles().then(setList) }, [])
-  const s = useStore()
   const pos = useMemo(() => {
     for (let i = 0; i < 200 && list.length; i++) {
       const p = list[Math.floor(Math.random() * list.length)], c = new Chess(p.fen)
@@ -42,7 +44,7 @@ function Loose() {
   const marks: Mark[] = shown ? [...pos.answer.map((h) => ({ square: h.square, tone: 'good' as const })), ...pick.filter((q) => !want.has(q)).map((q) => ({ square: q, tone: 'bad' as const }))] : pick.map((q) => ({ square: q, tone: 'info' as const }))
   return <Table board={<Board fen={pos.fen} side={pos.side} marks={marks} onSquare={shown ? () => {} : (q) => setPick((p) => (p.includes(q) ? p.filter((x) => x !== q) : [...p, q]))} />}>
     <Panel><h2>Tap every {pos.color === 'w' ? 'white' : 'black'} piece that could be won right now</h2><p>{yours ? 'These are yours. What would you lose if it were their turn?' : 'These are theirs. What can you win?'} A piece counts if taking it gains material after the trades on that square.</p>
-      <p>Streak {run}. Best {s.vision.best.loose ?? 0}.</p>
+      <p>Streak {run}.</p>
       {!shown ? <Btn kind="primary" onClick={check} disabled={!pick.length}>Check</Btn> : <>
         {pos.answer.map((h) => <p key={h.square}>The {NAME[h.piece]} on {h.square} {h.free ? 'has no defender' : `is defended, but still loses about ${h.gain}`}. The piece on {h.by} can take it.</p>)}
         <Btn kind="primary" onClick={() => { setPick([]); setShown(false); setN(n + 1) }}>Next</Btn></>}

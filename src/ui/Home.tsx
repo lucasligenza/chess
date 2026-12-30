@@ -11,7 +11,7 @@ export function Home() {
   if (!s.started) return <Welcome />
   const next = tasks.find((t) => t.done < t.target)
   return <Screen title={next ? "Today's training" : 'Done for today'} sub={next ? `About ${s.settings.minutes} minutes, built from your focus and your recent mistakes.` : 'Everything on the list is finished. Anything more is a bonus.'} wide>
-    <Table board={<Board fen={s.games[0]?.plies.at(-1)?.fen ?? SCENE} side={s.games[0]?.side ?? 'w'} />}>
+    <Table board={<Board fen={s.games[0]?.plies.at(-1)?.fen ?? SCENE} side={s.games[0]?.side ?? 'w'} />} first>
       <Panel><ol class="tasks">{tasks.map((t) => <li key={t.focus} class={t.done >= t.target ? 'done' : ''}><button onClick={() => go(t.route)}><span><b>{t.label}</b><small>{t.detail}</small></span><em>{t.done}/{t.target}</em></button><div class="bar"><i style={{ width: (100 * t.done) / t.target + '%' }} /></div></li>)}</ol>
         {next && <Btn kind="primary" onClick={() => go(next.route)}>{tasks.some((t) => t.done) ? 'Continue' : 'Start'} with {next.label.toLowerCase()}</Btn>}</Panel>
       {weak && <Panel tone="hot"><h2>Your biggest leak: {SKILL_INFO[weak.skill].label.toLowerCase()}</h2><p>{SKILL_INFO[weak.skill].advice}</p><Btn onClick={() => go(SKILL_INFO[weak.skill].route)}>Work on it</Btn></Panel>}

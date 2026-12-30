@@ -1,10 +1,12 @@
 import * as THREE from 'three'
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 import { iconCanvas, N, outlineGeometry, pieceColors, pieceGeometry, voxels } from './pieces'
+import { glyphCanvas, type GlyphKind } from './glyphs'
 import type { Palette } from './palettes'
 
 export interface Look { tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean }
-export type Tone = 'good' | 'bad' | 'info' | 'last' | 'select' | 'dot' | 'cursor'
+export type Tone = 'good' | 'bad' | 'info' | 'last' | 'select' | 'dot' | 'risk' | 'win' | 'cursor'
+export interface Badge { square: string; kind: GlyphKind }
 export interface Mark { square: string; tone: Tone }
 export interface ArrowSpec { from: string; to: string; tone: 'good' | 'bad' | 'info' }
 
@@ -29,6 +31,9 @@ export class BoardScene {
   private iconMat = new Map<string, THREE.MeshBasicMaterial>()
   private marks = new THREE.Group()
   private arrows = new THREE.Group()
+  private badges = new THREE.Group()
+  private badgeMat = new Map<GlyphKind, THREE.MeshBasicMaterial>()
+  private badgeList: Badge[] = []
   private board?: THREE.Group
   private boardMat?: THREE.ShaderMaterial
   private tweens: Tween[] = []
@@ -47,7 +52,7 @@ export class BoardScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true })
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     THREE.ColorManagement.enabled = false
-    this.scene.add(this.marks, this.arrows)
+    this.scene.add(this.marks, this.arrows, this.badges)
     this.rebuild()
   }
 
@@ -60,10 +65,12 @@ export class BoardScene {
   private rebuild() {
     this.geo.forEach((g) => g.dispose()); this.geo.clear()
     this.iconMat.forEach((m) => { m.map?.dispose(); m.dispose() }); this.iconMat.clear()
+    this.badgeMat.forEach((m) => { m.map?.dispose(); m.dispose() }); this.badgeMat.clear()
     this.buildBoard()
     const f = this.fen; this.fen = ''
     if (f) this.setPosition(f)
     this.resize(this.size.w, this.size.h, true)
+    const b = this.badgeList; this.badgeList = []; this.setBadges(b)
   }
 
   private buildBoard() {
@@ -236,19 +243,46 @@ export class BoardScene {
 
   setMarks(list: Mark[]) {
     this.marks.clear()
-    const col = (t: Tone) => t === 'good' ? this.pal.good : t === 'bad' ? this.pal.bad : t === 'info' || t === 'select' ? this.pal.info : t === 'cursor' ? this.pal.ink : this.pal.hot
+    const col = (t: Tone) => t === 'good' || t === 'win' ? this.pal.good : t === 'bad' || t === 'risk' ? this.pal.bad : t === 'info' || t === 'select' ? this.pal.info : t === 'cursor' ? this.pal.ink : this.pal.hot
     list.forEach((m, i) => {
-      const dot = m.tone === 'dot', ring = m.tone === 'cursor'
+      const dot = m.tone === 'dot' || m.tone === 'risk' || m.tone === 'win', ring = m.tone === 'cursor'
       const occupied = this.pieces.some((p) => p.square === m.square)
-      const mk = (w: number, h: number, dx = 0, dz = 0, o = 0.62) => {
+      const mk = (w: number, h: number, dx = 0, dz = 0, o = 0.62, turn = 0) => {
         const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col(m.tone), transparent: true, opacity: o, depthWrite: false }))
-        q.rotation.x = -Math.PI / 2; q.position.set(X(m.square) + dx, 0.012 + i * 0.0002, Z(m.square) + dz); q.renderOrder = 1
+        q.rotation.set(-Math.PI / 2, 0, turn); q.position.set(X(m.square) + dx, 0.012 + i * 0.0002, Z(m.square) + dz); q.renderOrder = 1
         this.marks.add(q)
       }
-      if (dot && !occupied) mk(5 / 16, 5 / 16, 0, 0, 0.9)
+      // Shape as well as color: a cross loses the piece, a diamond wins something, a square is fine.
+      if (m.tone === 'risk' && !occupied) { mk(0.62, 0.15, 0, 0, 0.95, Math.PI / 4); mk(0.62, 0.15, 0, 0, 0.95, -Math.PI / 4) }
+      else if (m.tone === 'win' && !occupied) mk(0.4, 0.4, 0, 0, 0.95, Math.PI / 4)
+      else if (dot && !occupied) mk(5 / 16, 5 / 16, 0, 0, 0.9)
       else if (dot || ring) for (const s of [-1, 1]) { mk(1, 2 / 16, 0, s * 7 / 16, 0.95); mk(2 / 16, 12 / 16, s * 7 / 16, 0, 0.95) }
       else mk(1, 1, 0, 0, m.tone === 'last' ? 0.38 : 0.62)
     })
+    this.kick()
+  }
+
+  /** Small icons that float beside a piece: move grades, pieces in danger, pieces to win. */
+  setBadges(list: Badge[]) {
+    if (JSON.stringify(list) === JSON.stringify(this.badgeList)) return
+    const old = new Set(this.badgeList.map((b) => b.square + b.kind))
+    this.badgeList = list
+    this.badges.clear()
+    const right = this.side === 'w' ? 1 : -1, el = this.look.flat ? Math.PI / 2 : (this.look.tilt * Math.PI) / 180
+    for (const b of list) {
+      let m = this.badgeMat.get(b.kind)
+      if (!m) {
+        const t = new THREE.CanvasTexture(glyphCanvas(b.kind, this.pal))
+        t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false
+        m = new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, depthTest: false, transparent: true }); this.badgeMat.set(b.kind, m)
+      }
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), m)
+      q.position.set(X(b.square) + 0.32 * right, this.look.flat ? 0.2 : 0.62, Z(b.square) - (this.look.flat ? 0.32 : 0.1) * right)
+      q.rotation.order = 'YXZ'; q.rotation.set(-el, this.side === 'w' ? 0 : Math.PI, 0)
+      q.renderOrder = 10
+      this.badges.add(q)
+      if (this.look.effects && !old.has(b.square + b.kind)) { q.scale.setScalar(0.01); this.tweens.push({ t: 0, dur: 0.3, step: (k) => q.scale.setScalar(Math.max(0.01, k < 0.7 ? (k / 0.7) * 1.35 : 1.35 - ((k - 0.7) / 0.3) * 0.35)) }) }
+    }
     this.kick()
   }
 

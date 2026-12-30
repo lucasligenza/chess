@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { SKILL_INFO } from '../core/explain'
 import { THEMES } from '../core/puzzles'
 import { dayKey, FOCUS, streak, useStore, weakSpots } from '../core/store'
-import { Btn, Screen, go } from './bits'
+import { average, ofSrs, ofTheme, ofVision, VISION_GOAL, type Level } from '../core/mastery'
+import { ENDGAMES, MIDDLEGAME } from '../data/lessons'
+import { OPENINGS } from '../data/openings'
+import type { State } from '../core/store'
+import { Btn, Pips, Screen, go } from './bits'
 
 export function Progress() {
   const s = useStore(), weak = weakSpots(s), top = Math.max(1, ...weak.map((w) => w.score))
   const days = Array.from({ length: 28 }, (_, i) => { const t = Date.now() - (27 - i) * 864e5, d = s.days[dayKey(t)]; return { t, n: d ? Object.values(d).reduce((a, b) => a + (b ?? 0), 0) : 0 } })
-  const themes = THEMES.filter((t) => s.themes[t.id]?.seen)
   return <Screen title="Progress" sub="What is improving, and what still costs you games.">
     <div class="stats"><div><b>{s.rating}</b><span>game level</span></div><div><b>{s.puzzle}</b><span>puzzle level</span></div><div><b>{streak(s)}</b><span>day streak</span></div><div><b>{s.games.filter((g) => g.result === 1).length}/{s.games.length}</b><span>recent wins</span></div></div>
+    <section class="panel"><h2>Skill map</h2><p>Blocks fill as things stick. A hollow block is fading and wants a repeat.</p><SkillMap s={s} /></section>
     <section class="panel"><h2>Levels over time</h2>{s.history.length > 2 ? <Trend h={s.history} /> : <p>Play a rated game or solve a few puzzles and your line starts here.</p>}</section>
     <section class="panel"><h2>Where games slip away</h2>{weak.length ? weak.map((w) => <div class="meter" key={w.skill}><span>{SKILL_INFO[w.skill].label}</span><div class="bar"><i style={{ width: (100 * w.score) / top + '%' }} /></div><Btn kind="small" onClick={() => go(SKILL_INFO[w.skill].route)}>Train</Btn></div>) : <p>No mistakes recorded yet. Recent ones count more than old ones, so this list shrinks as you fix things.</p>}</section>
-    <section class="panel"><h2>Puzzle accuracy</h2>{themes.length ? themes.map((t) => { const x = s.themes[t.id]; return <div class="meter" key={t.id}><span>{t.label}</span><div class="bar"><i style={{ width: (100 * x.right) / x.seen + '%' }} /></div><b>{x.right}/{x.seen}</b></div> }) : <p>Solve some puzzles to see which patterns you know.</p>}</section>
     <section class="panel"><h2>Last four weeks</h2><div class="cal" role="img" aria-label={`Trained on ${days.filter((d) => d.n).length} of the last 28 days`}>{days.map((d) => <i key={d.t} title={`${new Date(d.t).toLocaleDateString()}: ${d.n}`} data-n={d.n === 0 ? 0 : d.n < 5 ? 1 : d.n < 15 ? 2 : 3} />)}</div><p>{FOCUS.map((f) => { const n = Object.values(s.days).reduce((a, d) => a + (d[f.id] ?? 0), 0); return n ? `${f.label}: ${n}` : '' }).filter(Boolean).join('. ') || 'Each square is a day. Brighter means more training.'}</p></section>
   </Screen>
 }
@@ -28,4 +31,19 @@ function Trend({ h }: { h: { at: number; r: number; p: number }[] }) {
     <polyline class="p" points={h.map((x, i) => `${X(i)},${Y(x.p)}`).join(' ')} /><polyline class="r" points={h.map((x, i) => `${X(i)},${Y(x.r)}`).join(' ')} />
     <text class="lr" x={w - 90} y={Y(last.r) + (close ? (last.r >= last.p ? -6 : 14) : 4)}>Games {last.r}</text><text class="lp" x={w - 90} y={Y(last.p) + (close ? (last.r >= last.p ? 14 : -6) : 4)}>Puzzles {last.p}</text>
   </svg></div>
+}
+
+export function skillMap(s: State): { name: string; route: string; items: { name: string; level: Level; route: string }[] }[] {
+  const own = OPENINGS.filter((o) => s.settings.repertoire.includes(o.id))
+  return [
+    { name: 'Tactics', route: 'puzzles', items: THEMES.map((t) => ({ name: t.label, level: ofTheme(s.themes[t.id]), route: 'puzzles/' + t.id })) },
+    { name: 'Board vision', route: 'vision', items: Object.keys(VISION_GOAL).map((k) => ({ name: { loose: 'Loose pieces', squares: 'Square names', knight: 'Knight routes' }[k]!, level: ofVision(s, k), route: 'vision/' + k })) },
+    { name: 'Openings', route: 'openings', items: own.flatMap((o) => o.lines.map((l) => ({ name: l.name, level: ofSrs(s.lines[l.id]), route: `openings/${l.id}${s.lines[l.id] ? '/drill' : ''}` }))) },
+    { name: 'Middlegame', route: 'middlegame', items: MIDDLEGAME.map((l) => ({ name: l.name, level: ofSrs(s.lessons[l.id]), route: 'middlegame/' + l.id })) },
+    { name: 'Endgame', route: 'endgames', items: ENDGAMES.map((l) => ({ name: l.name, level: ofSrs(s.lessons[l.id]), route: 'endgames/' + l.id })) },
+  ].filter((g) => g.items.length)
+}
+function SkillMap({ s }: { s: State }) {
+  return <div class="skillmap">{skillMap(s).map((g) => { const pct = Math.round(average(g.items.map((i) => i.level)) * 20), due = g.items.filter((i) => i.level.due && i.level.n).length
+    return <details key={g.name}><summary><b>{g.name}</b><div class="bar"><i style={{ width: pct + '%' }} /></div><span>{pct}%</span>{due > 0 && <em>{due} fading</em>}</summary><ul>{g.items.map((i) => <li key={i.route}><button onClick={() => go(i.route)}><span>{i.name}</span><Pips level={i.level} /></button></li>)}</ul></details> })}</div>
 }

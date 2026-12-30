@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess } from 'chess.js'
 import { Board } from '../board/Board'
 import { OPENINGS, RULES, type Opening, type OpeningLine } from '../data/openings'
 import { uciOf } from '../core/tactics'
 import { BOTS } from '../core/bots'
-import { log, srsNext, update, useStore } from '../core/store'
+import { met, ofSrs, practiced, when } from '../core/mastery'
+import { log, update, useStore } from '../core/store'
 import { sfx } from '../core/sound'
-import { Btn, Panel, Screen, Table, go } from './bits'
+import { Btn, Gain, Panel, Pips, Screen, Table, go } from './bits'
 import { arrowOf, playFrom } from './Play'
 
 export function Openings({ sub }: { sub?: string }) {
@@ -21,7 +22,7 @@ function List() {
   const flip = (id: string) => update((st) => ({ settings: { ...st.settings, repertoire: st.settings.repertoire.includes(id) ? st.settings.repertoire.filter((x) => x !== id) : [...st.settings.repertoire, id] } }))
   const show = (o: Opening) => <section key={o.id} class="panel opening-card"><header><h2>{o.name}</h2><p>You are {o.side === 'w' ? 'White' : 'Black'}, {o.versus}. {o.blurb}</p></header>
     <ul class="plan">{o.plan.map((p) => <li key={p}>{p}</li>)}</ul>
-    <div class="lines">{o.lines.map((l) => { const p = s.lines[l.id]; return <div key={l.id}><span><b>{l.name}</b><small>{!p ? 'New' : p.due <= now ? 'Ready to repeat' : `Known. Back ${new Date(p.due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`}</small></span><Btn kind={p ? '' : 'primary'} onClick={() => go('openings/' + l.id)}>Learn</Btn><Btn kind={p && p.due <= now ? 'primary' : ''} onClick={() => go(`openings/${l.id}/drill`)}>From memory</Btn></div> })}</div>
+    <div class="lines">{o.lines.map((l) => { const p = s.lines[l.id]; return <div key={l.id}><span><b>{l.name}</b><Pips level={ofSrs(p, now)} />{p && p.due > now && <small>Repeat {when(p.due, now)}</small>}</span><Btn kind={p ? '' : 'primary'} onClick={() => go('openings/' + l.id)}>Learn</Btn><Btn kind={p && p.due <= now ? 'primary' : ''} onClick={() => go(`openings/${l.id}/drill`)}>From memory</Btn></div> })}</div>
     <Btn kind="small" onClick={() => flip(o.id)}>{s.settings.repertoire.includes(o.id) ? 'Remove from my repertoire' : 'Add to my repertoire'}</Btn></section>
   return <Screen title="Openings" sub="Learn a line with the reasons, then play it from memory. Lines come back just before you would forget them.">
     <section class="panel rules"><h2>Five rules that beat memorizing</h2><dl>{RULES.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl></section>
@@ -38,18 +39,19 @@ function Trainer({ o, line, drill }: { o: Opening; line: OpeningLine; drill: boo
   const [at, setAt] = useState(0), [miss, setMiss] = useState(0), [bad, setBad] = useState(''), [help, setHelp] = useState(false)
   const end = at >= steps.length, st = steps[at], fen = end ? steps.at(-1)!.after : st.fen, prev = steps[at - 1]
   useEffect(() => { if (st && !st.mine) { const t = setTimeout(() => setAt(at + 1), at === 0 ? 700 : drill ? 550 : 1300); return () => clearTimeout(t) } }, [at])
-  useEffect(() => { if (end) { log('openings'); sfx('win'); update((s) => ({ lines: { ...s.lines, [line.id]: drill ? srsNext(s.lines[line.id], miss === 0) : s.lines[line.id] ?? { box: 0, due: Date.now() } } })) } }, [end])
+  useEffect(() => { if (end) { log('openings'); sfx('win'); update((s) => ({ lines: { ...s.lines, [line.id]: drill ? practiced(s.lines[line.id], miss === 0) : s.lines[line.id] ?? met() } })) } }, [end])
   const move = (u: string) => {
     if (u === st.uci) { setBad(''); setHelp(false); setAt(at + 1); return }
     sfx('bad'); setMiss(miss + 1); setBad(new Chess(fen).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san)
   }
   const show = !drill || help
+  const was = useRef(s.lines[line.id])
   const lastMine = [...steps.slice(0, at)].reverse().find((x) => x.mine)
   return <Screen title={line.name} sub={`${o.name}. ${drill ? 'From memory: play your moves without help.' : 'Follow the arrows and read why.'}`} wide>
     <Table board={<Board fen={fen} side={o.side} last={prev ? arrowOf(prev.uci) : null} mover={!end && st.mine ? o.side : null} onMove={move} arrows={!end && st.mine && show ? [{ ...arrowOf(st.uci), tone: 'good' }] : []} />}>
       <div class="bar"><i style={{ width: `${(100 * at) / steps.length}%` }} /></div>
-      {end ? <Panel tone="good"><h2>{drill ? (miss ? `Done, with ${miss} ${miss === 1 ? 'slip' : 'slips'}` : 'Perfect from memory') : 'That is the line'}</h2><p>{line.after}</p><h3>What to do next</h3><ul class="plan">{o.plan.map((p) => <li key={p}>{p}</li>)}</ul>
-        <div class="row">{!drill || miss ? <Btn kind="primary" onClick={() => { go(`openings/${line.id}/drill`); if (drill) { setAt(0); setMiss(0) } }}>{drill ? 'Again' : 'Now from memory'}</Btn> : <Btn kind="primary" onClick={() => go('openings')}>More lines</Btn>}
+      {end ? <Panel tone="good"><h2>{drill ? (miss ? `Done, with ${miss} ${miss === 1 ? 'slip' : 'slips'}` : 'Perfect from memory') : 'That is the line'}</h2><p>{line.after}</p>{s.lines[line.id] && <Gain what={line.name} from={ofSrs(was.current)} to={ofSrs(s.lines[line.id])} note={!drill ? 'Play it from memory to move it up.' : miss ? 'Play it once more without a slip.' : `Repeat it ${when(s.lines[line.id].due)} to go higher.`} />}<h3>What to do next</h3><ul class="plan">{o.plan.map((p) => <li key={p}>{p}</li>)}</ul>
+        <div class="row">{!drill || miss ? <Btn kind="primary" onClick={() => { go(`openings/${line.id}/drill`); if (drill) { was.current = s.lines[line.id]; setAt(0); setMiss(0) } }}>{drill ? 'Again' : 'Now from memory'}</Btn> : <Btn kind="primary" onClick={() => go('openings')}>More lines</Btn>}
           <Btn onClick={() => { playFrom({ fen, side: o.side, bot: near(BOTS, s.rating) }) }}>Play on from here</Btn></div></Panel>
         : <Panel>{st.mine ? <><h2>{show ? `Play ${st.san}` : 'Your move'}</h2>{show ? st.why && <p>{st.why}</p> : <p>{bad ? '' : 'What comes next?'}</p>}{bad && <p class="err">{bad} is not the move in this line.</p>}{drill && !help && <Btn onClick={() => { setHelp(true); setMiss(miss + 1) }}>Show me</Btn>}</>
           : <><h2>{o.side === 'w' ? 'Black' : 'White'} plays {st.san}</h2>{st.why && <p>{st.why}</p>}</>}

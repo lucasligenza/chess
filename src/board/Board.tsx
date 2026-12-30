@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
-import { BoardScene, type ArrowSpec, type Look, type Mark } from './scene'
+import { BoardScene, type ArrowSpec, type Badge, type Look, type Mark } from './scene'
 import { iconCanvas } from './pieces'
+import { glyphCells, type GlyphKind } from './glyphs'
 import { PALETTES } from './palettes'
 import { useStore } from '../core/store'
-import { NAME, uciOf } from '../core/tactics'
+import { NAME, outlook, uciOf } from '../core/tactics'
 import { sfx } from '../core/sound'
 import { backdrop } from './backdrop'
 
@@ -20,11 +21,14 @@ export interface BoardProps {
   marks?: Mark[]
   arrows?: ArrowSpec[]
   blast?: string | null
+  badges?: Badge[]
+  /** Marks each square a picked-up piece can go to as fine, risky or winning. */
+  outlooks?: boolean
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast }: BoardProps) {
+export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast, badges = [], outlooks }: BoardProps) {
   const s = useStore().settings
   const pal = PALETTES[s.palette] ?? PALETTES.ember
   const look: Look = { tilt: s.tilt, pixel: s.pixel, flat: s.flat, effects: reduced() ? 0 : s.effects, coords: s.coords }
@@ -36,6 +40,7 @@ export function Board({ fen, last, side, mover = null, onMove, onSquare, marks =
   const chess = useMemo(() => new Chess(fen, { skipValidation: true }), [fen])
   const legal = useMemo(() => (mover && chess.turn() === mover ? chess.moves({ verbose: true }) : []), [chess, mover])
   const targets = sel ? legal.filter((m) => m.from === sel) : []
+  const views = useMemo(() => (outlooks && sel ? outlook(fen, sel) : null), [outlooks, sel, fen])
   const drag = useRef<{ from: Square; x: number; y: number; moved: boolean; was: boolean } | null>(null)
   const prev = useRef(fen)
 
@@ -64,9 +69,10 @@ export function Board({ fen, last, side, mover = null, onMove, onSquare, marks =
     if (last) m.push({ square: last.from, tone: 'last' }, { square: last.to, tone: 'last' })
     m.push(...marks)
     if (sel) m.push({ square: sel, tone: 'select' })
-    if (s.dots) m.push(...[...new Set(targets.map((t) => t.to))].map((q) => ({ square: q, tone: 'dot' as const })))
+    if (s.dots) m.push(...[...new Set(targets.map((t) => t.to))].map((q) => ({ square: q, tone: views && views.get(q) !== 'safe' ? views.get(q) ?? 'dot' : 'dot' }) as Mark))
     if (cursor) m.push({ square: cursor, tone: 'cursor' })
     scene.current?.setMarks(m)
+    scene.current?.setBadges(badges)
   })
   const key = JSON.stringify(arrows) + s.palette
   useLayoutEffect(() => { scene.current?.setArrows(arrows) }, [key])
@@ -91,6 +97,9 @@ export function Board({ fen, last, side, mover = null, onMove, onSquare, marks =
     const can = (q: Square | null) => q && targets.some((t) => t.to === q)
     if (can(p.piece)) return p.piece
     if (can(p.tile)) return p.tile
+    // Tall pieces overlap the square behind them, so when only one of the two can move, that is the one meant.
+    const own = (q: Square | null) => !!q && legal.some((m) => m.from === q)
+    if (!onSquare && !own(p.piece) && own(p.tile)) return p.tile
     return p.piece ?? p.tile
   }
   const down = (e: PointerEvent) => {
@@ -129,7 +138,7 @@ export function Board({ fen, last, side, mover = null, onMove, onSquare, marks =
   }
   const at = cursor && chess.get(cursor)
   return (
-    <div class="board" ref={box} style={{ aspectRatio: String(1 / BoardScene.aspect(look)) }}>
+    <div class="board" ref={box} data-fen={fen} style={{ aspectRatio: String(1 / BoardScene.aspect(look)) }}>
       <canvas ref={cv} tabIndex={0} role="application" aria-label="Chess board. Arrow keys move the cursor, Enter picks up and puts down a piece."
         onPointerDown={down} onPointerMove={moveP} onPointerUp={up} onPointerCancel={() => { if (drag.current) scene.current?.release(drag.current.from); drag.current = null }}
         onKeyDown={onKey} onBlur={() => setCursor(null)} />
@@ -149,4 +158,10 @@ export function Icon({ type, color, size = 20 }: { type: PieceSymbol; color: Col
   const k = type + color + p.name
   if (!urls.has(k)) urls.set(k, iconCanvas(type, color === 'w' ? p.white : p.black, color === 'w' ? '#2a1418' : p.white).toDataURL())
   return <img src={urls.get(k)} width={size} height={size} alt="" class="icon" />
+}
+
+/** The same icon that floats on the board, for use in text. */
+export function Glyph({ kind, size = 22 }: { kind: GlyphKind; size?: number }) {
+  const p = PALETTES[useStore().settings.palette] ?? PALETTES.ember
+  return <svg class="glyph" viewBox="0 0 11 11" width={size} height={size} aria-hidden="true" shape-rendering="crispEdges">{glyphCells(kind, p).map(([x, y, f]) => <rect key={x + '-' + y} x={x} y={y} width="1" height="1" fill={f} />)}</svg>
 }

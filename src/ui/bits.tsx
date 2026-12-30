@@ -1,6 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { engineStatus, onEngine, warmUp } from '../core/engine'
+import { Glyph } from '../board/Board'
+import { LEVELS, type Level } from '../core/mastery'
 import type { Explanation } from '../core/explain'
 import { getState, update, type Card } from '../core/store'
 import { fmtEval, winPct, type Verdict } from '../core/evalmath'
@@ -11,7 +13,7 @@ export function Screen({ title, sub, children, wide }: { title: string; sub?: st
   return <main class={wide ? 'screen wide' : 'screen'}><header><h1>{title}</h1>{sub && <p>{sub}</p>}</header>{children}</main>
 }
 /** Board on one side, coach on the other. Stacks on a phone. */
-export const Table = ({ board, children }: { board: ComponentChildren; children: ComponentChildren }) => <div class="table"><div class="left">{board}</div><div class="right">{children}</div></div>
+export const Table = ({ board, children, first }: { board: ComponentChildren; children: ComponentChildren; first?: boolean }) => <div class={first ? 'table first' : 'table'}><div class="left">{board}</div><div class="right">{children}</div></div>
 export const Panel = ({ children, tone }: { children: ComponentChildren; tone?: string }) => <section class={'panel ' + (tone ?? '')}>{children}</section>
 export const Btn = ({ children, onClick, kind = '', disabled }: { children: ComponentChildren; onClick: () => void; kind?: string; disabled?: boolean }) => <button class={'btn ' + kind} onClick={onClick} disabled={disabled}>{children}</button>
 
@@ -33,10 +35,11 @@ export const VERDICT: Record<Verdict, string> = { book: 'Book', best: 'Best', gr
 export function Explain({ ex, san, onLine, hideBetter }: { ex: Explanation; san: string; onLine?: (pv: string[], from: 'before' | 'after') => void; hideBetter?: boolean }) {
   const full = getState().settings.detail === 'full'
   return <div class="explain">
-    <p class="tag"><b class={'v ' + ex.verdict}>{VERDICT[ex.verdict]}</b><span>You played {san}</span></p>
+    <p class="tag"><Glyph kind={ex.verdict} size={26} /><b class={'v ' + ex.verdict}>{VERDICT[ex.verdict]}</b><span>You played {san}</span></p>
     <h2>{ex.headline}</h2>
     {(full ? ex.why : ex.why.slice(0, 1)).map((w) => <p key={w}>{w}</p>)}
     {!hideBetter && ex.better && <div class="better"><p><b>{ex.verdict === 'great' || ex.verdict === 'good' ? 'Slightly better' : 'Better'}: {ex.better.san}</b> {(full ? ex.better.why : ex.better.why.slice(0, 1)).join(' ')}</p></div>}
+    {!hideBetter && ex.peers && <p class="peers">{ex.peers}</p>}
     {!hideBetter && onLine && (ex.better || ex.punish) && <div class="row">
       {ex.better && <Btn kind="small" onClick={() => onLine(ex.better!.pv, 'before')}>Show the better line</Btn>}
       {ex.punish && <Btn kind="small" onClick={() => onLine(ex.punish!.pv, 'after')}>Show what goes wrong</Btn>}
@@ -49,6 +52,17 @@ export function EvalBar({ cp, side }: { cp: number | null; side: 'w' | 'b' }) {
   return <div class="evalbar" role="img" aria-label={cp === null ? 'Evaluating' : `Evaluation ${fmtEval(cp)} for White`}><i style={{ width: `${mine}%` }} /><span>{cp === null ? '...' : `You ${Math.round(mine)}%`}</span></div>
 }
 
-export function addCard(c: Omit<Card, 'id' | 'box' | 'due'>) {
-  update((s) => s.cards.some((x) => x.fen === c.fen) ? {} : { cards: [{ ...c, id: Math.random().toString(36).slice(2), box: 0, due: Date.now() }, ...s.cards].slice(0, 200) })
+export function addCard(c: Omit<Card, 'id' | 'due'>) {
+  update((s) => s.cards.some((x) => x.fen === c.fen) ? {} : { cards: [{ ...c, id: Math.random().toString(36).slice(2), due: Date.now() }, ...s.cards].slice(0, 200) })
+}
+
+/** Five blocks that fill as something sticks. The last one hollows out when it is time to repeat it. */
+export function Pips({ level, label = true }: { level: Level; label?: boolean }) {
+  const text = level.due && level.n > 0 ? 'Fading, repeat it' : LEVELS[level.n]
+  return <span class={'pips' + (level.due && level.n ? ' due' : '')} role="img" aria-label={`${text}, level ${level.n} of 5`}><span>{[1, 2, 3, 4, 5].map((i) => <i key={i} class={i <= level.n ? (level.due && i === level.n ? 'fade' : 'on') : ''} />)}</span>{label && <small>{text}</small>}</span>
+}
+/** Shown after practice: where you were, where you are now, and when it comes back. */
+export function Gain({ what, from, to, note }: { what: string; from: Level; to: Level; note?: string }) {
+  const up = to.n > from.n, down = to.n < from.n
+  return <div class={'gain ' + (up ? 'up' : down ? 'down' : '')}><p><b>{what}</b> {up ? `went up to ${LEVELS[to.n].toLowerCase()}` : down ? `dropped to ${LEVELS[to.n].toLowerCase()}` : `is ${LEVELS[to.n].toLowerCase()}`}</p><Pips level={{ ...to, due: false }} label={false} />{note && <small>{note}</small>}</div>
 }

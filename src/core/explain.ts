@@ -19,6 +19,8 @@ export const SKILL_INFO: Record<Skill, { label: string; advice: string; route: s
 
 export interface Arrow { from: string; to: string; tone: 'good' | 'bad' | 'info' }
 export interface Explanation {
+  /** How players near your level handle this position. */
+  peers?: string
   verdict: Verdict
   /** Win-chance points given away, 0 to 100. */
   loss: number

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess, type Color } from 'chess.js'
-import { Board } from '../board/Board'
-import type { ArrowSpec, Mark } from '../board/scene'
+import { Board, Glyph } from '../board/Board'
+import type { GlyphKind } from '../board/glyphs'
+import type { ArrowSpec, Badge, Mark } from '../board/scene'
 import { BOTS, botMove, newRating, type Bot } from '../core/bots'
 import { rivalSearch } from '../core/engine'
+import { humanReady, humanStatus, loadHuman, onHuman } from '../core/human'
 import { explainReply, guardWarning, hints, type Explanation } from '../core/explain'
-import { accuracy, before, judge, threat } from '../core/coach'
-import { isError } from '../core/evalmath'
+import { accuracy, before, judge, peers, threat } from '../core/coach'
+import { isError, type Verdict } from '../core/evalmath'
 import { fromUci, hanging, tryMove, uciOf } from '../core/tactics'
 import { loadBook, nameOf, openingName } from '../core/names'
-import { log, update, useStore, type Ply } from '../core/store'
+import { getState, log, setSettings, update, useStore, type Ply, type Settings } from '../core/store'
 import { sfx } from '../core/sound'
 import { Btn, Choice, EngineNote, EvalBar, Explain, Panel, Screen, Table, addCard, go } from './bits'
 
@@ -35,6 +37,7 @@ function Lobby({ start }: { start: (s: Setup) => void }) {
   const [side, setSide] = useState<Color | 'r'>('w')
   const [fen, setFen] = useState('')
   const [err, setErr] = useState('')
+  useEffect(() => { loadHuman().catch(() => {}) }, [])
   const begin = () => {
     const f = fen.trim()
     if (f) {
@@ -46,8 +49,8 @@ function Lobby({ start }: { start: (s: Setup) => void }) {
     }
     start({ bot, side: side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : side, fen: f || undefined })
   }
-  return <Screen title="Pick a rival" sub="Every move you make gets explained. Ratings are estimates.">
-    <EngineNote />
+  return <Screen title="Pick a rival" sub="Every move you make gets explained. Most rivals copy how people at that rating really play, mistakes included. Ratings are estimates.">
+    <EngineNote /><HumanNote />
     <div class="bots" role="radiogroup" aria-label="Rival">{BOTS.map((b) => <button key={b.id} role="radio" aria-checked={bot === b.id} onClick={() => setBot(b.id)}>
       <Face bot={b} /><span><b>{b.name}</b> <i>about {b.rating}</i>{b.id === suited.id && <em>Good match</em>}<small>{b.blurb}</small></span></button>)}</div>
     <Panel>
@@ -57,6 +60,15 @@ function Lobby({ start }: { start: (s: Setup) => void }) {
       <Btn kind="primary" onClick={begin}>Play</Btn>
     </Panel>
   </Screen>
+}
+
+function HumanNote() {
+  const [, tick] = useState(0)
+  useEffect(() => onHuman(() => tick((n) => n + 1)), [])
+  const l = humanStatus()
+  if (humanReady()) return null
+  if (l.failed) return <div class="notice"><p>The human-style rivals did not load, so Stockfish is standing in for them.</p><Btn onClick={() => { loadHuman().catch(() => {}) }}>Try again</Btn></div>
+  return l.on ? <div class="notice"><p>Fetching the human-style rivals, about 25 MB the first time</p><div class="bar"><i style={{ width: `${Math.min(100, Math.round((100 * l.done) / l.total))}%` }} /></div></div> : null
 }
 
 /** Each rival gets a small symmetric pixel face grown from its name. */
@@ -110,6 +122,7 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
     if (set.threats) threat(fen).then((t) => on && setDanger(t)).catch(() => {})
     return () => { on = false }
   }, [fen, myTurn])
+  useEffect(() => { loadHuman().catch(() => {}) }, [])
   useEffect(() => { if (!plies.length && me !== game.turn()) rival([]) ; return () => { live.current.id++ } }, [])
 
   function ended(list: Ply[]): boolean {
@@ -165,7 +178,9 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
     commit(list)
     const past = new Chess(start); for (const p of list) past.move(fromUci(p.uci))
     const done = ended(list)
-    const verdict = judge(fen, uci, past.history({ verbose: true })).then(({ ex: e, cp }) => {
+    const verdict = judge(fen, uci, past.history({ verbose: true })).then(async ({ ex: e, cp }) => {
+      const said = e.verdict === 'book' ? null : await peers(fen, uci, e.better?.uci, getState().rating)
+      if (said) e.peers = said
       const cur = live.current.plies
       if (cur[ply]?.uci !== uci || cur[ply].fen !== fen) return null
       const judged = cur.map((p, i) => (i === ply ? { ...p, ex: e, cp } : p))
@@ -215,7 +230,19 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
   const lastU = demo ? demo.moves[demo.i - 1] : (view === null ? plies.at(-1) : plies[view])?.uci
   const viewed = view !== null ? plies[view] : null
   const card = viewed?.ex ? { ex: viewed.ex, san: viewed.san, ply: view! } : ex
-  const marks: Mark[] = !demo && view === null && myTurn && set.loose ? hanging(fen, me).map((h) => ({ square: h.square, tone: 'bad' as const })) : []
+  const calm = !demo && view === null && !over
+  const lost = useMemo(() => (myTurn ? hanging(fen, me) : []), [fen, myTurn])
+  const prizes = useMemo(() => (myTurn && !game.inCheck() ? hanging(fen, me === 'w' ? 'b' : 'w') : []), [fen, myTurn])
+  // Free pieces stay hidden for a moment so there is a chance to spot them first.
+  const [looked, setLooked] = useState('')
+  useEffect(() => { if (!myTurn || !set.prizes) return; const t = setTimeout(() => setLooked(fen), 8000); return () => clearTimeout(t) }, [fen, myTurn, set.prizes])
+  const graded = viewed?.ex ? { p: viewed, on: true } : { p: ex && plies[ex.ply], on: !!ex && calm && ex.ply >= plies.length - 2 }
+  const badges: Badge[] = demo ? [] : [
+    ...(calm && set.loose ? lost.map((h) => ({ square: h.square, kind: 'danger' as const })) : []),
+    ...(calm && set.prizes && looked === fen ? prizes.map((h) => ({ square: h.square, kind: 'prize' as const })) : []),
+  ]
+  if (set.grades && !demo && graded.on && graded.p?.ex) { const q = graded.p.uci.slice(2, 4); badges.splice(0, badges.length, ...badges.filter((b) => b.square !== q), { square: q, kind: graded.p.ex.verdict }) }
+  const marks: Mark[] = []
   const arrows: ArrowSpec[] = demo ? [] : guard ? [{ ...arrowOf(guard.uci), tone: 'bad' }]
     : ask && ex ? ex.ex.arrows.filter((a) => a.tone === 'bad')
     : view === null && hint && hint.n >= 3 ? [{ ...arrowOf(hint.uci), tone: 'good' }]
@@ -226,13 +253,15 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
 
   return <Screen title={`You against ${bot.name}`} wide>
     <Table board={<>
-      <Board fen={shown} side={me} last={lastU ? arrowOf(lastU) : null} mover={!demo && view === null && myTurn && !busy && !ask && !guard ? me : null} onMove={play} marks={marks} arrows={arrows} blast={blast} />
+      <Board fen={shown} side={me} last={lastU ? arrowOf(lastU) : null} mover={!demo && view === null && myTurn && !busy && !ask && !guard ? me : null} onMove={play} marks={marks} badges={badges} outlooks={set.outlook} arrows={arrows} blast={blast} />
       {set.evalBar && set.voice !== 'quiet' && <EvalBar cp={cp} side={me} />}
       <Moves plies={plies} view={view} pick={(i) => { setDemo(null); setView(i === plies.length - 1 ? null : i) }} first={new Chess(start).turn()} />
+      <Helpers />
     </>}>
-      <EngineNote />
+      <EngineNote />{bot.maia && <HumanNote />}
       {oops && <div class="notice" role="alert"><p>{oops}</p>{!myTurn && !over && <Btn onClick={() => rival(plies)}>Try again</Btn>}</div>}
       {demo ? <Panel><h2>{demo.label}</h2><p>{demo.moves.length ? `Move ${demo.i} of ${demo.moves.length}` : ''}</p><div class="row"><Btn onClick={() => setDemo({ ...demo, i: 0 })}>Replay</Btn><Btn kind="primary" onClick={() => setDemo(null)}>Back to the game</Btn></div></Panel> : <>
+        <Flow plies={plies} />
         {over && <Panel tone="hot"><h2>{over.score === 1 ? 'You won!' : over.score === 0 ? `${bot.name} won` : 'A draw'}</h2><p>{over.text}. {over.delta ? `Your rating here moved ${over.delta > 0 ? 'up' : 'down'} ${Math.abs(over.delta)}.` : helped ? 'Hints or takebacks were used, so this one was not rated.' : 'This one was not rated.'}</p>
           <div class="row"><Btn kind="primary" onClick={() => go('review')}>Review the game</Btn><Btn onClick={() => again({ ...setup, side: setup.fen ? me : me === 'w' ? 'b' : 'w' })}>Rematch</Btn><Btn onClick={() => again(null)}>New rival</Btn></div></Panel>}
         {guard && <Panel tone="warn"><h2>Hold on</h2><p>{guard.text}</p><div class="row"><Btn kind="primary" onClick={() => setGuard(null)}>Let me rethink</Btn><Btn onClick={() => play(guard.uci, true)}>Play it anyway</Btn></div></Panel>}
@@ -248,6 +277,30 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
   </Screen>
 }
 
+const WEIGHT: Record<Verdict, number> = { book: 4, best: 5, great: 5, good: 4, inaccuracy: 3, mistake: 2, blunder: 1 }
+/** The shape of your game so far: one block per move, tall is strong. */
+function Flow({ plies }: { plies: Ply[] }) {
+  const mine = plies.filter((p) => p.mine && p.ex)
+  if (!mine.length) return null
+  const slip = mine.findLastIndex((p) => isError(p.ex!.verdict)), run = mine.length - 1 - slip
+  return <div class="flow"><div aria-hidden="true">{mine.slice(-24).map((p, i) => <i key={i} class={'v ' + p.ex!.verdict} style={{ height: WEIGHT[p.ex!.verdict] * 6 + 'px' }} />)}</div>
+    <p>{run >= 2 ? `${run} solid moves in a row` : run === 1 ? 'Solid move. Build on it' : 'Slow down and check what is loose'}</p></div>
+}
+
+const HELPERS: { key: 'loose' | 'prizes' | 'outlook' | 'grades'; kinds: GlyphKind[]; label: string; what: string }[] = [
+  { key: 'loose', kinds: ['danger'], label: 'In danger', what: 'Your piece can be taken for a loss' },
+  { key: 'prizes', kinds: ['prize'], label: 'Free piece', what: 'You can win this. Appears after 8 seconds' },
+  { key: 'outlook', kinds: ['safe', 'risk'], label: 'Safe squares', what: 'Pick up a piece: a cross means it gets taken there, a diamond means it wins something' },
+  { key: 'grades', kinds: ['best', 'mistake'], label: 'Move grades', what: 'How good your last move was' },
+]
+/** Doubles as the legend and the switches. */
+function Helpers() {
+  const set = useStore().settings, on = HELPERS.filter((h) => set[h.key]).length
+  return <details class="helpers"><summary><b>Board helpers</b><span>{HELPERS.map((h) => set[h.key] && h.kinds.map((k) => <Glyph key={k} kind={k} />))}</span><small>{on} of {HELPERS.length} on</small></summary>
+    {HELPERS.map((h) => <button key={h.key} aria-pressed={set[h.key]} onClick={() => setSettings({ [h.key]: !set[h.key] } as Partial<Settings>)}><span>{h.kinds.map((k) => <Glyph key={k} kind={k} />)}</span><span><b>{h.label}</b><small>{h.what}</small></span><em>{set[h.key] ? 'On' : 'Off'}</em></button>)}
+    <p class="quiet">Turn these off one at a time as you start seeing them yourself.</p></details>
+}
+
 function Resign({ onYes }: { onYes: () => void }) {
   const [sure, set] = useState(false)
   useEffect(() => { if (!sure) return; const t = setTimeout(() => set(false), 4000); return () => clearTimeout(t) }, [sure])
@@ -260,5 +313,5 @@ export function Moves({ plies, view, pick, first = 'w' }: { plies: Ply[]; view: 
   useEffect(() => { const el = ref.current; if (el && view === null) el.scrollLeft = el.scrollWidth }, [plies.length])
   const cur = view ?? plies.length - 1, off = first === 'b' ? 1 : 0
   if (!plies.length) return null
-  return <nav class="moves" aria-label="Moves"><button onClick={() => pick(Math.max(0, cur - 1))} aria-label="Previous move">&lt;</button><div ref={ref}>{plies.map((p, i) => <button key={i} class={p.ex && isError(p.ex.verdict) ? p.ex.verdict : ''} aria-current={i === cur} onClick={() => pick(i)}>{(i + off) % 2 === 0 ? `${(i + off) / 2 + 1}. ` : ''}{p.san}</button>)}</div><button onClick={() => pick(Math.min(plies.length - 1, cur + 1))} aria-label="Next move">&gt;</button></nav>
+  return <nav class="moves" aria-label="Moves"><button onClick={() => pick(Math.max(0, cur - 1))} aria-label="Previous move">&lt;</button><div ref={ref}>{plies.map((p, i) => <button key={i} class={p.ex && isError(p.ex.verdict) ? p.ex.verdict : ''} aria-current={i === cur} onClick={() => pick(i)}>{p.ex && isError(p.ex.verdict) && <Glyph kind={p.ex.verdict} size={16} />}{(i + off) % 2 === 0 ? `${(i + off) / 2 + 1}. ` : ''}{p.san}</button>)}</div><button onClick={() => pick(Math.min(plies.length - 1, cur + 1))} aria-label="Next move">&gt;</button></nav>
 }

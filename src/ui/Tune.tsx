@@ -15,15 +15,19 @@ export function Tune() {
       {FOCUS.map((f) => <Choice key={f.id} label={f.label} help={f.what} value={t.focus[f.id]} options={[[0, 'Off'], [1, 'Some'], [2, 'More'], [3, 'Lots']]} onPick={(v) => setSettings({ focus: { ...t.focus, [f.id]: v as 0 | 1 | 2 | 3 } })} />)}
       <Choice label="Time per day" value={t.minutes} options={[[10, '10 min'], [20, '20 min'], [30, '30 min'], [45, '45 min'], [60, '60 min']]} onPick={(minutes) => setSettings({ minutes })} />
       <Choice label="Shift the plan toward my mistakes" help="Adds time to whatever has been losing you games lately." value={t.adapt} options={yes} onPick={(adapt) => setSettings({ adapt })} />
-      <Choice label="Puzzle difficulty" value={t.stretch} options={[[-1, 'Confidence'], [0, 'Matched'], [1, 'Stretch me']]} onPick={(stretch) => setSettings({ stretch })} />
+      <Choice label="Puzzle difficulty" value={t.stretch} options={[[-1, 'Easier'], [0, 'Four in five right'], [1, 'Stretch me']]} onPick={(stretch) => setSettings({ stretch })} />
     </section>
     <section class="panel"><h2>How the coach talks</h2>
       <Choice label="Speak up" value={t.voice} options={[['every', 'After every move'], ['mistakes', 'Only on mistakes'], ['quiet', 'After the game']]} onPick={(voice) => setSettings({ voice })} />
       <Choice label="When I make a mistake" value={t.style} options={[['show', 'Show me right away'], ['find', 'Let me find the fix first']]} onPick={(style) => setSettings({ style })} />
+      <Choice label="Ask me why after puzzles" help="Naming the idea yourself helps you spot it again." value={t.why} options={yes} onPick={(why) => setSettings({ why })} />
       <Choice label="Explanations" value={t.detail} options={[['short', 'One line'], ['full', 'Full reasons']]} onPick={(detail) => setSettings({ detail })} />
       <Choice label="Warn me before I drop a piece" help="A training wheel. Turn it off once you catch these yourself." value={t.guard} options={yes} onPick={(guard) => setSettings({ guard })} />
       <Choice label="Show what they are threatening" value={t.threats} options={yes} onPick={(threats) => setSettings({ threats })} />
-      <Choice label="Highlight my loose pieces" value={t.loose} options={yes} onPick={(loose) => setSettings({ loose })} />
+      <Choice label="Mark my pieces in danger" value={t.loose} options={yes} onPick={(loose) => setSettings({ loose })} />
+      <Choice label="Mark pieces I can win" help="Appears after 8 seconds, so you get the first look." value={t.prizes} options={yes} onPick={(prizes) => setSettings({ prizes })} />
+      <Choice label="Mark risky squares when I pick up a piece" value={t.outlook} options={yes} onPick={(outlook) => setSettings({ outlook })} />
+      <Choice label="Grade my moves on the board" value={t.grades} options={yes} onPick={(grades) => setSettings({ grades })} />
       <Choice label="Winning chance bar" value={t.evalBar} options={yes} onPick={(evalBar) => setSettings({ evalBar })} />
     </section>
     <section class="panel"><h2>My openings</h2><div class="chips">{OPENINGS.map((o) => <button key={o.id} aria-pressed={t.repertoire.includes(o.id)} onClick={() => setSettings({ repertoire: t.repertoire.includes(o.id) ? t.repertoire.filter((x) => x !== o.id) : [...t.repertoire, o.id] })}>{o.name}</button>)}</div></section>
@@ -36,7 +40,8 @@ export function Tune() {
       <Choice label="Show where pieces can go" value={t.dots} options={yes} onPick={(dots) => setSettings({ dots })} />
       <Choice label="Coordinates" value={t.coords} options={yes} onPick={(coords) => setSettings({ coords })} />
       <Choice label="Sound" value={t.sound} options={yes} onPick={(sound) => setSettings({ sound })} /></Panel></Table>
-    <section class="panel"><h2>Your data</h2><p>Progress is saved in this browser. Copy a backup to move it to another device.</p><div class="row"><Btn onClick={copy}>Copy backup</Btn><Btn onClick={load} disabled={!io.trim()}>Load the text below</Btn><Btn kind={wipe ? 'danger' : ''} onClick={() => { if (wipe) { replaceState(defaults()); setWipe(false); setNote('Everything was reset.') } else setWipe(true) }}>{wipe ? 'Tap again to erase everything' : 'Start over'}</Btn></div>
+    <section class="panel"><h2>Your data</h2><p>Progress is saved as you go. Copy a backup if you want to keep one or move it somewhere else.</p><div class="row"><Btn onClick={copy}>Copy backup</Btn><Btn onClick={load} disabled={!io.trim()}>Load the text below</Btn><Btn kind={wipe ? 'danger' : ''} onClick={() => { if (wipe) { replaceState(defaults()); setWipe(false); setNote('Everything was reset.') } else setWipe(true) }}>{wipe ? 'Tap again to erase everything' : 'Start over'}</Btn></div>
       <label for="backup">Backup text</label><textarea id="backup" rows={3} value={io} onInput={(e) => setIo(e.currentTarget.value)} />{note && <p role="status">{note}</p>}</section>
+    <p class="opening"><small>Analysis by Stockfish 19. Human-style rivals by Maia-3 (CSSLab, University of Toronto). Puzzles from Lichess. <a href="https://github.com/lucasligenza/chess" target="_blank" rel="noreferrer">Source code and licenses</a></small></p>
   </Screen>
 }

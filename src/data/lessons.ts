@@ -71,8 +71,8 @@ export const ENDGAMES: Lesson[] = [
     { kind: 'play', fen: '8/8/8/4k3/8/4P3/4K3/8 b - - 0 1', ask: 'Now defend. You are Black, a pawn down. Hold the draw.', goal: 'draw', tip: 'Stay in front of the pawn. When you have to retreat, go straight back, never diagonally.' },
   ] },
   { id: 'square', name: 'The square of the pawn', group: 'Pawn endings', blurb: 'Know at a glance if a king can catch a pawn.', steps: [
-    { kind: 'show', fen: '8/8/8/P4k2/8/8/8/7K w - - 0 1', text: 'Draw a square from the pawn to its promotion rank. If the enemy king can step inside it, the pawn is caught. Here the square runs from a5 to d8. With White to move, the king on f5 is too late.', marks: ['a5', 'b5', 'c5', 'd5', 'a6', 'b6', 'c6', 'd6', 'a7', 'b7', 'c7', 'd7', 'a8', 'b8', 'c8', 'd8'] },
-    { kind: 'solve', fen: '8/8/8/P4k2/8/8/8/7K w - - 0 1', ask: 'Trust the square.', answer: ['a5a6'], hint: 'Do not bring your king. Just run.', done: 'The king is always one step short.' },
+    { kind: 'show', fen: '8/8/8/P3k3/8/8/8/7K w - - 0 1', text: 'Draw a square from the pawn to its promotion rank. If the enemy king can step inside it, the pawn is caught. Here the square runs from a5 to d8. With White to move, the pawn steps first, the square shrinks, and the king on e5 is left outside.', marks: ['a5', 'b5', 'c5', 'd5', 'a6', 'b6', 'c6', 'd6', 'a7', 'b7', 'c7', 'd7', 'a8', 'b8', 'c8', 'd8'] },
+    { kind: 'solve', fen: '8/8/8/P3k3/8/8/8/7K w - - 0 1', ask: 'Trust the square.', answer: ['a5a6'], hint: 'Do not bring your king. Just run.', done: 'The king is always one step short. Wait a single move and it would have stepped inside.' },
   ] },
   { id: 'breakthrough', name: 'Pawn breakthrough', group: 'Pawn endings', blurb: 'Give two pawns to queen the third.', steps: [
     { kind: 'show', fen: '6k1/ppp5/8/PPP5/8/8/8/6K1 w - - 0 1', text: 'Three pawns face three pawns, and all of yours are further up the board. One of them can always get through, if you push the right one first.', arrows: [['b5', 'b6']] },

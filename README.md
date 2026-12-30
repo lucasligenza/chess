@@ -4,15 +4,28 @@ A personal chess trainer with a 2.5D pixel board. Captured pieces burst into the
 
 ## What it does
 
-- **Play** eleven computer rivals, from near-random to full engine strength. After each move the coach tells you what it did, what it missed, and what you could have played.
-- **Tactics** puzzles that follow your level, plus a deck built from your own mistakes that comes back until it sticks.
+- **Play** eleven rivals. Most of them use Maia-3, a model trained on human games, so they make the moves and the mistakes people at that rating really make. After each move the coach tells you what it did, what it missed, and what you could have played.
+- **Board helpers** mark pieces in danger, pieces you can win, risky squares and the grade of your last move. Each one switches off when you no longer need it.
+- **Tactics** from nearly five thousand rated Lichess puzzles, picked so that you solve about four in five.
+- **Misses** from games and puzzles come back on a spaced schedule until they stick.
 - **Board vision** drills for spotting loose pieces, naming squares and routing knights.
 - **Openings** taught with the reason for each move, then repeated from memory on a spaced schedule.
 - **Middlegame and endgame** lessons, with positions to play out against the engine.
 - **Review** of your games, or any PGN you paste in.
+- **Skill map** showing what is new, solid, mastered or fading.
 - **Tune** decides how you train: topics, session length, how much the coach says, whether it shows the fix or lets you find it, difficulty, and the look of the board.
 
 Everything runs in the browser. Progress is saved locally.
+
+## Why it trains this way
+
+| Method | How it shows up here |
+| --- | --- |
+| Practice with feedback beats only playing. In [a 2026 study of 44,213 players](https://doi.org/10.1177/09567976261452568), practice activities gave about 3.6 times the rating gain per hour of games. The study is observational. | The daily plan mixes puzzles, a lesson and one coached game |
+| Spacing and self-testing had the largest effects in [a meta-analysis of ten learning techniques](https://doi.org/10.3389/feduc.2021.581216) | [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) schedules openings, lessons and misses, and openings are replayed from memory |
+| Explaining the idea to yourself | "Why did it work?" after each puzzle |
+| Mixing problem types | Mixed puzzles are the default and never name the theme |
+| Keeping it hard, not hopeless. [Theory for simple learners](https://doi.org/10.1038/s41467-019-12552-4) puts the best success rate near 85%, a rough guide for people | Puzzle difficulty aims for 80%, adjustable |
 
 ## Run it
 
@@ -21,6 +34,8 @@ npm install
 npm run dev
 ```
 
+Installing also downloads the Maia-3 model (11 MB). Without it the human-style rivals fall back to Stockfish.
+
 `npm run build` writes a static site to `dist/`.
 
 ## How it is put together
@@ -28,18 +43,18 @@ npm run dev
 | Folder | What is there |
 | --- | --- |
 | `src/board` | three.js board, voxel pieces, capture effects, dithered backdrop |
-| `src/core` | engine client, rivals, tactics detection, explanations, training plan, storage |
+| `src/core` | Stockfish and Maia clients, rivals, tactics detection, explanations, training plan, storage |
 | `src/data` | openings, lessons, puzzles |
 | `src/ui` | screens |
-| `scripts` | content checks, puzzle mining, rival calibration |
+| `scripts` | content checks, puzzle import, rival calibration |
 
 Useful scripts:
 
 - `npm test` runs the unit tests.
 - `npm run check:content` checks every opening line and lesson answer with Stockfish.
 - `npm run calibrate` plays the rivals against each other. Their ratings are estimates, not official numbers.
-- `npm run build:puzzles` mines new puzzles from games between the rivals.
+- `npm run import:puzzles -- lichess_db_puzzle.csv.zst` rebuilds the puzzle set from the [Lichess puzzle database](https://database.lichess.org/#puzzles).
 
 ## Credits and license
 
-GPL-3.0-or-later, because it ships [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0). Opening names come from [Lichess](https://github.com/lichess-org/chess-openings) (CC0) by way of `chess-openings-graph` (MIT). Also uses three.js, Preact and chess.js, and the Jersey 10 and Figtree fonts (OFL).
+GPL-3.0-or-later, because it ships [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0). The rivals use [Maia-3](https://github.com/CSSLab/maia3) by CSSLab, University of Toronto (AGPL-3.0), in the [ONNX conversion by bqrio](https://huggingface.co/bqrio/maia3-onnx), run with ONNX Runtime Web (MIT). Puzzles come from Lichess (CC0). Opening names come from [Lichess](https://github.com/lichess-org/chess-openings) (CC0) by way of `chess-openings-graph` (MIT). Also uses three.js, Preact and chess.js, and the Jersey 10 and Figtree fonts (OFL).

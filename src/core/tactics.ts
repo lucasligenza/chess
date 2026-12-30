@@ -27,6 +27,18 @@ export function exchange(c: Chess, m: Move): number {
   return gain - reply
 }
 
+export type Outlook = 'safe' | 'risk' | 'win'
+/** For each square a piece can go to: does it survive there, and does it win something? */
+export function outlook(fen: string, from: string): Map<Square, Outlook> {
+  const c = new Chess(fen), out = new Map<Square, Outlook>()
+  for (const m of c.moves({ square: from as Square, verbose: true })) {
+    if (m.promotion && m.promotion !== 'q') continue
+    const net = exchange(c, m)
+    out.set(m.to, m.san.endsWith('#') || net > 0 ? 'win' : net < 0 ? 'risk' : 'safe')
+  }
+  return out
+}
+
 /** The same position with the other side to move, or null when that would be illegal. */
 export function flipTurn(fen: string): string | null {
   const c = new Chess(fen)

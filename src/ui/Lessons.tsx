@@ -7,9 +7,10 @@ import { analyse, rivalSearch } from '../core/engine'
 import { before, judge } from '../core/coach'
 import { hints } from '../core/explain'
 import { lineToSan, tryMove } from '../core/tactics'
+import { ofSrs, practiced, when } from '../core/mastery'
 import { log, update, useStore } from '../core/store'
 import { sfx } from '../core/sound'
-import { Btn, EngineNote, Panel, Screen, Table, go } from './bits'
+import { Btn, EngineNote, Gain, Panel, Pips, Screen, Table, go } from './bits'
 import { arrowOf } from './Play'
 
 export function Lessons({ kind, sub }: { kind: 'middlegame' | 'endgames'; sub?: string }) {
@@ -17,15 +18,15 @@ export function Lessons({ kind, sub }: { kind: 'middlegame' | 'endgames'; sub?: 
   if (l) return <Player key={l.id} l={l} kind={kind} next={list[list.indexOf(l) + 1]} />
   const groups = [...new Set(list.map((x) => x.group))]
   return <Screen title={kind === 'middlegame' ? 'Middlegame' : 'Endgame'} sub={kind === 'middlegame' ? 'How to think each move, the tactics that win games, and what to do when nothing is happening.' : 'Learn the idea, then prove it against the engine.'}>
-    {groups.map((g) => <section key={g} class="panel"><h2>{g}</h2><div class="lines">{list.filter((x) => x.group === g).map((x) => <div key={x.id}><span><b>{x.name}</b><small>{x.blurb}</small></span>{s.lessons[x.id] && <em class="done">Done</em>}<Btn kind={s.lessons[x.id] ? '' : 'primary'} onClick={() => go(`${kind}/${x.id}`)}>{s.lessons[x.id] ? 'Again' : 'Start'}</Btn></div>)}</div></section>)}
+    {groups.map((g) => <section key={g} class="panel"><h2>{g}</h2><div class="lines">{list.filter((x) => x.group === g).map((x) => <div key={x.id}><span><b>{x.name}</b><small>{x.blurb}</small><Pips level={ofSrs(s.lessons[x.id])} /></span><Btn kind={s.lessons[x.id] ? '' : 'primary'} onClick={() => go(`${kind}/${x.id}`)}>{s.lessons[x.id] ? 'Again' : 'Start'}</Btn></div>)}</div></section>)}
   </Screen>
 }
 
 function Player({ l, kind, next }: { l: Lesson; kind: 'middlegame' | 'endgames'; next?: Lesson }) {
-  const [i, setI] = useState(0), end = i >= l.steps.length
-  const done = () => { if (i + 1 >= l.steps.length) { update((s) => ({ lessons: { ...s.lessons, [l.id]: Date.now() } })); log(kind === 'middlegame' ? 'middlegame' : 'endgame'); sfx('win') } setI(i + 1) }
+  const [i, setI] = useState(0), end = i >= l.steps.length, s = useStore(), was = useRef(s.lessons[l.id])
+  const done = () => { if (i + 1 >= l.steps.length) { update((s) => ({ lessons: { ...s.lessons, [l.id]: practiced(s.lessons[l.id], true) } })); log(kind === 'middlegame' ? 'middlegame' : 'endgame'); sfx('win') } setI(i + 1) }
   return <Screen title={l.name} sub={l.blurb} wide>
-    {end ? <Panel tone="good"><h2>Lesson complete</h2><p>Repeat it tomorrow and it will stick. {l.theme ? 'Practice the same idea in real positions now.' : ''}</p><div class="row">{l.theme && <Btn kind="primary" onClick={() => go('puzzles/' + l.theme)}>Practice with puzzles</Btn>}{next && <Btn kind={l.theme ? '' : 'primary'} onClick={() => go(`${kind}/${next.id}`)}>Next: {next.name}</Btn>}<Btn onClick={() => go(kind)}>All lessons</Btn></div></Panel>
+    {end ? <Panel tone="good"><h2>Lesson complete</h2>{s.lessons[l.id] && <Gain what={l.name} from={ofSrs(was.current)} to={ofSrs(s.lessons[l.id])} note={`Repeat it ${when(s.lessons[l.id].due)} and it will stick.`} />}{l.theme && <p>Practice the same idea in real positions now.</p>}<div class="row">{l.theme && <Btn kind="primary" onClick={() => go('puzzles/' + l.theme)}>Practice with puzzles</Btn>}{next && <Btn kind={l.theme ? '' : 'primary'} onClick={() => go(`${kind}/${next.id}`)}>Next: {next.name}</Btn>}<Btn onClick={() => go(kind)}>All lessons</Btn></div></Panel>
       : <StepView key={i} step={l.steps[i]} done={done} at={`Step ${i + 1} of ${l.steps.length}`} />}
   </Screen>
 }
