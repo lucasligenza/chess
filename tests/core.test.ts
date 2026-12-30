@@ -4,12 +4,14 @@ import { exchange, fromUci, hanging, motifs, outlook } from '../src/core/tactics
 import { explainMove, guardWarning, openingHabits } from '../src/core/explain'
 import { parseInfo, type Line } from '../src/core/uci'
 import { classify, winPct } from '../src/core/evalmath'
-import { expected, newRating, pickMove, BOTS } from '../src/core/bots'
+import { echo, expected, newRating, pickMove, BOTS } from '../src/core/bots'
 import { buildSession } from '../src/core/session'
 import { ofSrs, practiced } from '../src/core/mastery'
 import { encode, slot } from '../src/core/human'
-import { IDEA, loadPuzzles, targetRating, THEMES } from '../src/core/puzzles'
-import { defaults, hydrate, srsNext, streak, dayKey } from '../src/core/store'
+import { join, merge, split } from '../src/core/save'
+import { goals, nearest, rank, reached, unlockName, UNLOCKS } from '../src/core/rewards'
+import { CHECK_LENGTH, checkStep, IDEA, loadPuzzles, nudge, targetRating, THEMES } from '../src/core/puzzles'
+import { type State, defaults, hydrate, srsNext, streak, dayKey } from '../src/core/store'
 import { OPENINGS } from '../src/data/openings'
 
 const line = (cp: number, pv: string, mate: number | null = null): Line => ({ depth: 12, cp, mate, pv: pv.split(' ') })
@@ -110,6 +112,52 @@ describe('learning methods', () => {
     const o = outlook('rnb1kbnr/p1pp1ppp/8/1p2q3/2N1P3/3B4/PPP2PPP/R1BQK1NR w KQkq - 0 5', 'c4')
     expect(o.get('e5')).toBe('win'); expect(o.get('b6')).toBe('risk'); expect(o.get('e3')).toBe('safe')
   })
+})
+
+describe('adapting and rewards', () => {
+  const now = Date.now()
+  it('level check lands near the true level', () => {
+    for (const truth of [500, 800, 1300]) {
+      let miss = 0
+      for (let k = 0; k < 200; k++) { let l = 600; for (let n = 0; n < CHECK_LENGTH; n++) l = checkStep(l, n, Math.random() < expected(truth, l)); miss += (l - truth) / 200 }
+      expect(Math.abs(miss)).toBeLessThan(150)
+    }
+  })
+  it('pushes on a run and eases off after misses', () => { expect(nudge('0111')).toBeGreaterThan(0); expect(nudge('1100')).toBeLessThan(0); expect(nudge('0101')).toBe(0) })
+  it('keeps a streak through one rest day but not two', () => {
+    const d = (...l: number[]) => ({ ...defaults(), days: Object.fromEntries(l.map((i) => [dayKey(now - i * 864e5), { tactics: 1 }])) })
+    expect(streak(d(0, 1, 3, 4), now)).toBe(4); expect(streak(d(0, 1, 4), now)).toBe(2); expect(streak(d(0, 2, 4, 5), now)).toBe(2); expect(streak(d(1, 2), now)).toBe(2)
+  })
+  it('never lowers a rank and offers three different goals', () => {
+    const s = defaults(); s.rank = 6; expect(rank(s).name).toBe('Bishop I'); expect(nearest(s)).toHaveLength(3); expect(reached(s)).toHaveLength(0)
+  })
+  it('gives a rival at your level', () => { expect(echo(850).maia).toBe(850); expect(echo(450).wild).toBeCloseTo(0.15) })
+})
+
+describe('keeping progress', () => {
+  const base = (x: Partial<State>): State => ({ ...defaults(), started: true, ...x })
+  const real = base({ updated: 100, rating: 700, puzzle: 820, ratedGames: 4, checked: 50, earned: { solve10: 9 }, rank: 5, themes: { fork: { seen: 30, right: 22 } }, days: { d1: { tactics: 5 } }, settings: { ...defaults().settings, palette: 'reef' } })
+  it('a fresh browser cannot overwrite real progress', () => {
+    const blank = base({ updated: 999, rating: 500, puzzle: 500 })
+    for (const m of [merge(blank, real), merge(real, blank)]) { expect(m.puzzle).toBe(820); expect(m.rank).toBe(5); expect(m.earned.solve10).toBe(9); expect(m.settings.palette).toBe('reef') }
+    expect(merge(defaults(), real)).toEqual(real)
+  })
+  it('keeps what each device added, and settles', () => {
+    const other = base({ ...real, updated: 200, puzzle: 840, themes: { fork: { seen: 31, right: 23 }, pin: { seen: 1, right: 1 } }, days: { d2: { play: 1 } } }), m = merge(real, other)
+    expect(m.puzzle).toBe(840); expect(Object.keys(m.days).sort()).toEqual(['d1', 'd2']); expect(JSON.stringify(merge(m, other))).toBe(JSON.stringify(merge(merge(m, other), other)))
+  })
+  it('starting over sticks, and removed cards stay removed', () => {
+    expect(merge({ ...defaults(), updated: 300, reset: 300 }, real).started).toBe(false)
+    const card = { id: 'c', fen: '', answer: '', note: '', skill: 'fork', due: 0, from: '' } as unknown as State['cards'][number]
+    expect(merge(base({ updated: 5, gone: ['c'] }), base({ updated: 4, cards: [card] })).cards).toHaveLength(0)
+  })
+  it('splits into account documents and back', () => {
+    const g = { id: 'a', at: 1, bot: 'moss', side: 'w', result: 1, rated: true, opening: '', accuracy: 80, plies: [] } as State['games'][number]
+    const s = base({ ...real, games: [g], match: { at: 2, bot: 'echo', level: 600, side: 'w', plies: [], helped: false } })
+    expect(JSON.parse(JSON.stringify(join(split(s))))).toEqual(JSON.parse(JSON.stringify(s)))
+  })
+  it('loads saves from older versions', () => { const o = JSON.parse(JSON.stringify(real)); delete o.earned; delete o.form; delete o.settings.sparks; const h = hydrate(o); expect(h.earned).toEqual({}); expect(h.puzzle).toBe(820); expect(h.settings.sparks).toBe('classic') })
+  it('every unlock points at a real goal', () => { const ids = goals(defaults()).map((g) => g.id); for (const u of UNLOCKS) { expect(ids).toContain(u.goal); expect(unlockName(u)).toBeTruthy() } })
 })
 
 describe('human model input', () => {

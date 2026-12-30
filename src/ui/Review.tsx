@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess } from 'chess.js'
 import { Board } from '../board/Board'
-import { BOTS } from '../core/bots'
+import { botName } from '../core/bots'
 import { accuracy, judge } from '../core/coach'
 import { isError, winPct } from '../core/evalmath'
 import { SKILL_INFO } from '../core/explain'
@@ -16,7 +16,7 @@ export function Review({ sub }: { sub?: string }) {
   if (g) return <Detail key={g.id} g={g} />
   return <Screen title="Review" sub="Your last thirty games, plus any game you paste in.">
     <EngineNote /><Paste />
-    <section class="panel"><h2>Games</h2>{s.games.length ? <div class="lines">{s.games.map((x) => <div key={x.id}><span><b>{x.result === 1 ? 'Won' : x.result === 0 ? 'Lost' : 'Drew'} against {BOTS.find((b) => b.id === x.bot)?.name ?? x.bot}</b><small>{new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. {x.opening || 'Unnamed opening'}. Accuracy {x.accuracy}%</small></span><Btn onClick={() => go('review/' + x.id)}>Open</Btn></div>)}</div> : <p>Nothing yet. Finish a game and it shows up here.</p>}</section>
+    <section class="panel"><h2>Games</h2>{s.games.length ? <div class="lines">{s.games.map((x) => <div key={x.id}><span><b>{x.result === 1 ? 'Won' : x.result === 0 ? 'Lost' : 'Drew'} against {botName(x.bot)}</b><small>{new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. {x.opening || 'Unnamed opening'}. Accuracy {x.accuracy}%</small></span><Btn onClick={() => go('review/' + x.id)}>Open</Btn></div>)}</div> : <p>Nothing yet. Finish a game and it shows up here.</p>}</section>
   </Screen>
 }
 
@@ -60,7 +60,7 @@ function Detail({ g }: { g: Game }) {
   const [peek, setPeek] = useState(false)
   useEffect(() => setPeek(false), [view])
   const top = Object.entries(g.plies.reduce<Record<string, number>>((m, x) => { if (x.ex?.skill) m[x.ex.skill] = (m[x.ex.skill] ?? 0) + 1; return m }, {})).sort((a, b) => b[1] - a[1])[0]
-  return <Screen title={`${g.result === 1 ? 'Won' : g.result === 0 ? 'Lost' : 'Drew'} against ${BOTS.find((b) => b.id === g.bot)?.name ?? g.bot}`} sub={g.opening} wide>
+  return <Screen title={`${g.result === 1 ? 'Won' : g.result === 0 ? 'Lost' : 'Drew'} against ${botName(g.bot)}`} sub={g.opening} wide>
     <Table board={<><Board fen={peek ? p.fen : after} side={g.side} last={peek ? null : arrowOf(p.uci)} arrows={peek && p.ex?.better ? [{ ...arrowOf(p.ex.better.uci), tone: 'good' }, { ...arrowOf(p.uci), tone: 'bad' }] : []} />
       <Graph g={g} view={view} pick={setView} /><Moves plies={g.plies} view={view} pick={setView} first={g.plies[0].fen.split(' ')[1] as 'w' | 'b'} /></>}>
       <Panel><p class="big">{g.accuracy}% <small>accuracy</small></p>{byPhase.map((x) => <div key={x.f} class="meter"><span>{x.f[0].toUpperCase() + x.f.slice(1)}</span><div class="bar"><i style={{ width: x.a + '%' }} /></div><b>{x.a}%</b></div>)}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { createEmptyCard, fsrs, Rating, State as Phase } from 'ts-fsrs'
 import type { Skill, Explanation } from './explain'
+import { join, merge, split } from './save'
 
 export type Focus = 'play' | 'tactics' | 'vision' | 'openings' | 'middlegame' | 'endgame'
 export const FOCUS: { id: Focus; label: string; what: string }[] = [
@@ -22,7 +23,7 @@ export interface Settings {
   adapt: boolean
   stretch: -1 | 0 | 1
   repertoire: string[]
-  palette: string; tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sound: boolean
+  palette: string; sparks: string; tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sound: boolean
 }
 export interface Card { id: string; fen: string; answer: string; note: string; skill: Skill; due: number; from: string; line?: string[]; srs?: Srs }
 export interface Ply { fen: string; uci: string; san: string; mine: boolean; cp?: number; ex?: Explanation }
@@ -40,7 +41,14 @@ export interface State {
   days: Record<string, Partial<Record<Focus | 'review', number>>>
   seen: string[]
   vision: { best: Record<string, number> }
+  /** When each goal was reached, the best rank so far, and the latest puzzle results for quick difficulty shifts. */
+  earned: Record<string, number>; rank?: number; form: string; checked?: number; tipAt?: number
+  /** The game and level check in progress, so a refresh picks up where you were. */
+  match?: Match; checking?: { n: number; level: number; seen: string[] }
+  /** Removed review cards, and when the person last chose to start over. Both keep old copies from coming back. */
+  gone?: string[]; reset?: number
 }
+export interface Match { at: number; bot: string; level: number; side: 'w' | 'b'; plies: Ply[]; helped: boolean }
 
 export const defaults = (): State => ({
   v: 1, updated: 0, started: false, rating: 600, ratedGames: 0, puzzle: 600, history: [],
@@ -48,9 +56,9 @@ export const defaults = (): State => ({
     voice: 'every', style: 'show', detail: 'full', guard: true, threats: true, loose: true, prizes: true, why: true, outlook: true, grades: true, dots: true, evalBar: true, minutes: 20,
     focus: { play: 2, tactics: 3, vision: 1, openings: 1, middlegame: 2, endgame: 1 }, adapt: true, stretch: 0,
     repertoire: ['italian', 'e4-rest', 'e5-black', 'qgd'],
-    palette: 'ember', tilt: 52, pixel: 1.25, flat: false, effects: 2, coords: true, sound: true,
+    palette: 'ember', sparks: 'classic', tilt: 52, pixel: 1.25, flat: false, effects: 2, coords: true, sound: true,
   },
-  games: [], cards: [], lines: {}, lessons: {}, themes: {}, skills: [], days: {}, seen: [], vision: { best: {} },
+  games: [], cards: [], lines: {}, lessons: {}, themes: {}, skills: [], days: {}, seen: [], vision: { best: {} }, earned: {}, form: '',
 })
 
 /** Fills anything missing so older saves keep loading after an update. */
@@ -63,7 +71,11 @@ export function hydrate(x: unknown): State {
 
 const KEY = 'pixel-chess-trainer'
 let state: State = defaults()
-try { const raw = globalThis.localStorage?.getItem(KEY); if (raw) state = hydrate(JSON.parse(raw)) } catch { /* first run or storage blocked */ }
+let raw: string | null = null
+try { raw = globalThis.localStorage?.getItem(KEY) ?? null; if (raw) state = hydrate(JSON.parse(raw)) } catch {
+  // Never throw away a save that cannot be read.
+  try { if (raw) localStorage.setItem(KEY + '-unread', raw) } catch { /* storage blocked */ }
+}
 
 const subs = new Set<() => void>()
 let remote: ((s: State) => void) | null = null
@@ -78,7 +90,7 @@ function commit(next: State, push = true) {
 }
 export const update = (f: (s: State) => Partial<State>) => commit({ ...state, ...f(state), updated: Date.now() })
 export const setSettings = (p: Partial<Settings>) => update((s) => ({ settings: { ...s.settings, ...p } }))
-export const replaceState = (s: State) => commit({ ...hydrate(s), updated: Date.now() })
+export const replaceState = (s: State) => commit({ ...hydrate(s), updated: Date.now(), reset: Date.now() })
 export function useStore() {
   const [, tick] = useState(0)
   useEffect(() => { const f = () => tick((n) => n + 1); subs.add(f); return () => { subs.delete(f) } }, [])
@@ -88,10 +100,13 @@ export function useStore() {
 export const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export const log = (what: Focus | 'review', n = 1) => update((s) => { const k = dayKey(); return { days: { ...s.days, [k]: { ...s.days[k], [what]: (s.days[k]?.[what] ?? 0) + n } } } })
 export function streak(s: State, now = Date.now()) {
-  let n = 0, t = now
-  if (!s.days[dayKey(t)]) t -= 864e5
-  while (s.days[dayKey(t)]) { n++; t -= 864e5 }
-  return n
+  let n = 0, rest = -7
+  // One day off in any seven keeps the streak alive: rest is part of training.
+  for (let i = s.days[dayKey(now)] ? 0 : 1; ; i++) {
+    if (s.days[dayKey(now - i * 864e5)]) { n++; continue }
+    if (n && i - rest >= 7 && s.days[dayKey(now - (i + 1) * 864e5)]) { rest = i; continue }
+    return n
+  }
 }
 
 /** FSRS picks each gap from how well this item has stuck so far, aiming to bring it back at about a 90% chance of recall. */
@@ -112,28 +127,68 @@ export function weakSpots(s: State, now = Date.now()): { skill: Skill; score: nu
   return [...m].map(([skill, score]) => ({ skill, score })).sort((a, b) => b.score - a.score)
 }
 
-/** Optional cross-device save, available only when the app runs as a Claude artifact. */
+export type SaveStatus = 'device' | 'looking' | 'saving' | 'saved' | 'retrying'
+let status: SaveStatus = 'device', backup: State | null = null
+export const saveStatus = () => status
+export const earlier = () => backup
+const setStatus = (x: SaveStatus) => { if (x !== status) { status = x; subs.forEach((f) => f()) } }
+
+// Two open tabs share what they learn instead of overwriting each other.
+globalThis.addEventListener?.('storage', (e) => {
+  const x = e as StorageEvent
+  if (x.key !== KEY || !x.newValue) return
+  try { state = merge(state, hydrate(JSON.parse(x.newValue))); subs.forEach((f) => f()) } catch { /* ignore a half-written save */ }
+})
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Keeps a second copy in the person's own account, available when the app runs as a Claude artifact. */
 export async function connectRemote() {
   try {
-    const claude = (globalThis as any).claude
+    navigator.storage?.persist?.().catch(() => {})
+    let claude = (globalThis as any).claude
+    for (const ms of [200, 500, 1000, 2500]) if (!claude?.use) { await pause(ms); claude = (globalThis as any).claude }
     if (!claude?.use) return
-    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')])
-    const id = await user?.id()
-    if (!db || !id) return
-    const ref = db.collection('data/users/' + id).doc('progress')
-    const snap = await ref.get()
-    if (snap.exists) { const far = hydrate(JSON.parse(snap.data().json)); if (far.updated > state.updated) commit({ ...far, games: state.games.length ? mergeGames(state.games, far.games) : far.games }, false) }
-    else if (snap.metadata?.fromCache) return
-    let timer = 0, busy = false, again = false
+    setStatus('looking')
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]), id = await user?.id()
+    if (!db || !id) { setStatus('device'); return }
+    const col = db.collection('data/users/' + id), sent = new Map<string, string>()
+    let ready = false, timer = 0, busy = false, again = false, wait = 1000
     const save = async () => {
+      clearTimeout(timer); timer = 0
+      if (!ready) return
       if (busy) { again = true; return }
-      busy = true
-      try { await ref.set({ json: JSON.stringify({ ...state, games: state.games.slice(0, 6) }), updated: state.updated }) } catch { /* retried on the next change */ }
+      busy = true; setStatus('saving')
+      try {
+        const want = split(state)
+        for (const [k, json] of want) if (sent.get(k) !== json) { await col.doc(k).set({ json, updated: state.updated }); sent.set(k, json) }
+        for (const k of [...sent.keys()]) if (k.startsWith('game-') && !want.has(k)) { await col.doc(k).delete(); sent.delete(k) }
+        wait = 1000; setStatus('saved')
+      } catch { setStatus('retrying'); wait = Math.min(60000, wait * 3); timer = setTimeout(save, wait) as unknown as number }
       busy = false
       if (again) { again = false; save() }
     }
-    remote = () => { clearTimeout(timer); timer = setTimeout(save, 2500) as unknown as number }
-    if (state.updated && (!snap.exists || snap.data().updated < state.updated)) remote(state)
-  } catch { /* offline or not signed in: local save still works */ }
+    remote = () => { if (ready && !timer) timer = setTimeout(save, 1000) as unknown as number }
+    const flush = () => { if (timer) save() }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush() }); addEventListener('pagehide', flush)
+    // Nothing is written until the account has answered for certain, so an empty browser can never replace a real save.
+    col.onSnapshot((snap: any) => {
+      const docs = new Map<string, string>(snap.docs.map((d: any) => [d.id, d.data().json as string]))
+      const news = !ready || [...docs].some(([k, v]) => k !== 'backup' && sent.get(k) !== v)
+      if (!news) return
+      if (!snap.metadata.fromCache) for (const [k, v] of docs) if (k !== 'backup') sent.set(k, v)
+      try {
+        const far = join(docs)
+        if (far) { const next = merge(state, far); if (JSON.stringify(next) !== JSON.stringify(state)) commit(next, false) }
+        if (snap.metadata.fromCache || ready) return
+        ready = true
+        const b = docs.get('backup'), last = b ? hydrate(JSON.parse(b)) : null
+        backup = last
+        // A daily copy from before today's training, in case something ever goes wrong.
+        if (far?.started && (!last || Date.now() - last.updated > 2 * 864e5 || dayKey(last.updated) !== dayKey(far.updated))) { const { games: _, match: __, ...rest } = far; col.doc('backup').set({ json: JSON.stringify(rest), updated: far.updated }).catch(() => {}) }
+        save()
+      } catch { setStatus('retrying') }
+    }, () => { ready = false; setStatus('retrying') })
+  } catch { setStatus('device') }
 }
-const mergeGames = (a: Game[], b: Game[]) => [...new Map([...b, ...a].map((g) => [g.id, g])).values()].sort((x, y) => y.at - x.at).slice(0, 30)
+/** Brings back the daily copy. Finished games are kept. */
+export const restoreEarlier = () => { if (backup) replaceState({ ...backup, games: state.games }) }

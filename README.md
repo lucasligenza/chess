@@ -4,7 +4,8 @@ A personal chess trainer with a 2.5D pixel board. Captured pieces burst into the
 
 ## What it does
 
-- **Play** eleven rivals. Most of them use Maia-3, a model trained on human games, so they make the moves and the mistakes people at that rating really make. After each move the coach tells you what it did, what it missed, and what you could have played.
+- **Level check**: ten quick puzzles find your starting point. After that every puzzle and game adjusts it, and a run of solves or misses shifts the difficulty on the spot.
+- **Play** eleven rivals, plus one that always matches your level. Most of them use Maia-3, a model trained on human games, so they make the moves and the mistakes people at that rating really make. After each move the coach tells you what it did, what it missed, and what you could have played.
 - **Board helpers** mark pieces in danger, pieces you can win, risky squares and the grade of your last move. Each one switches off when you no longer need it.
 - **Tactics** from nearly five thousand rated Lichess puzzles, picked so that you solve about four in five.
 - **Misses** from games and puzzles come back on a spaced schedule until they stick.
@@ -12,10 +13,12 @@ A personal chess trainer with a 2.5D pixel board. Captured pieces burst into the
 - **Openings** taught with the reason for each move, then repeated from memory on a spaced schedule.
 - **Middlegame and endgame** lessons, with positions to play out against the engine.
 - **Review** of your games, or any PGN you paste in.
+- **Ranks, goals and unlocks**: extra looks, blast colors and rivals open as you improve. Training itself is never locked.
+- **Then and now** compares your recent games with your earlier ones.
 - **Skill map** showing what is new, solid, mastered or fading.
 - **Tune** decides how you train: topics, session length, how much the coach says, whether it shows the fix or lets you find it, difficulty, and the look of the board.
 
-Everything runs in the browser. Progress is saved locally.
+Everything runs in the browser. Progress is saved in the browser after every move, including a game in progress. When it runs as a Claude artifact it also keeps a copy in your account, and `src/core/save.ts` joins the copies so neither can wipe the other.
 
 ## Why it trains this way
 

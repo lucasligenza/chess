@@ -27,9 +27,25 @@ export const IDEA: Record<string, string> = {
 const SUCCESS = { [-1]: 0.9, 0: 0.8, 1: 0.65 }
 export const targetRating = (s: State) => s.puzzle - Math.round(400 * Math.log10(SUCCESS[s.settings.stretch] / (1 - SUCCESS[s.settings.stretch])))
 
+/** Reacts within a session: a run of solves pushes harder, a couple of misses eases off until you are back on your feet. */
+export function nudge(form: string) {
+  const up = /1*$/.exec(form)![0].length, down = /0*$/.exec(form)![0].length
+  return up >= 3 ? Math.min(160, (up - 2) * 40) : down >= 2 ? -Math.min(200, (down - 1) * 80) : 0
+}
+/** Levels move fast while little is known, then settle. */
+export const swing = (tries: number) => (tries < 15 ? 56 : tries < 40 ? 36 : 24)
+
+export const CHECK_LENGTH = 10
+export const checkStep = (level: number, n: number, ok: boolean) => Math.max(400, Math.min(1900, Math.round(level + (ok ? 1 : -1) * 170 * 0.82 ** n)))
+export function checkPuzzle(list: Puzzle[], level: number, n: number, seen: string[], rng = Math.random) {
+  const kinds = ['mate', 'free', 'fork', 'pin', 'mate', 'trapped', 'fork', 'discovered', 'free', 'pin'], match = THEMES.find((t) => t.id === kinds[n])!.match
+  const near = list.filter((p) => match.includes(p.theme) && p.line.length <= 3 && !seen.includes(KEY(p))).sort((a, b) => Math.abs(a.rating - level) - Math.abs(b.rating - level)).slice(0, 8)
+  return near[Math.floor(rng() * near.length)]
+}
+
 /** Next puzzle near the target rating, unseen first. Mixed sets lean toward whichever patterns are weakest. */
 export function nextPuzzle(list: Puzzle[], s: State, theme: string | null, rng = Math.random): Puzzle | null {
-  const target = targetRating(s)
+  const target = targetRating(s) + nudge(s.form)
   const seen = new Set(s.seen)
   if (!theme && rng() < 0.5) {
     const weak = THEMES.map((t) => ({ id: t.id, x: s.themes[t.id] })).filter(({ x }) => !x || x.seen < 4 || [...(x.recent ?? '')].filter((c) => c === '1').length / (x.recent?.length || 1) < 0.7)

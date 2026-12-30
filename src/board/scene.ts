@@ -1,10 +1,11 @@
+import { SPARKS, sparkColors } from './sparks'
 import * as THREE from 'three'
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 import { iconCanvas, N, outlineGeometry, pieceColors, pieceGeometry, voxels } from './pieces'
 import { glyphCanvas, type GlyphKind } from './glyphs'
 import type { Palette } from './palettes'
 
-export interface Look { tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean }
+export interface Look { tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sparks?: string }
 export type Tone = 'good' | 'bad' | 'info' | 'last' | 'select' | 'dot' | 'risk' | 'win' | 'cursor'
 export interface Badge { square: string; kind: GlyphKind }
 export interface Mark { square: string; tone: Tone }
@@ -213,7 +214,7 @@ export class BoardScene {
     const lvl = this.look.effects
     if (!lvl) return
     const all = [...voxels(p.type)], keep = lvl === 2 ? 420 : 150, n = Math.min(keep, all.length)
-    const cols = pieceColors(this.pal, p.color)
+    const cols = pieceColors(this.pal, p.color), sparks = sparkColors(this.look.sparks, this.pal), share = SPARKS[this.look.sparks ?? '']?.colors ? 0.75 : 0.22
     const S = (lvl === 2 ? 1.7 : 2) / 16
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(S, S, S), new THREE.MeshBasicMaterial(), n)
     const P = new Float32Array(n * 3), V = new Float32Array(n * 3), c = new THREE.Color()
@@ -222,7 +223,7 @@ export class BoardScene {
       P.set([p.mesh.position.x + x / N, y / N + 0.05, p.mesh.position.z + z / N], i * 3)
       const a = Math.atan2(z + 0.5, x + 0.5) + (Math.random() - 0.5), s = 1.2 + Math.random() * 3.2
       V.set([Math.cos(a) * s, 2 + Math.random() * 5, Math.sin(a) * s], i * 3)
-      mesh.setColorAt(i, Math.random() < 0.22 ? c.set(this.pal.hot) : cols[slot])
+      mesh.setColorAt(i, Math.random() < share ? c.set(sparks[i % sparks.length]) : cols[slot])
     }
     mesh.frustumCulled = false
     this.scene.add(mesh)

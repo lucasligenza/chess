@@ -6,18 +6,40 @@ import { average, ofSrs, ofTheme, ofVision, VISION_GOAL, type Level } from '../c
 import { ENDGAMES, MIDDLEGAME } from '../data/lessons'
 import { OPENINGS } from '../data/openings'
 import type { State } from '../core/store'
+import { PALETTES } from '../board/palettes'
+import { SPARKS } from '../board/sparks'
+import { botById } from '../core/bots'
+import { setSettings } from '../core/store'
+import { Face } from './Play'
+import { goals, isOpen, thenAndNow, unlockName, UNLOCKS, type Unlock } from '../core/rewards'
+import { Trophy } from './Cheer'
 import { Btn, Pips, Screen, go } from './bits'
 
 export function Progress() {
   const s = useStore(), weak = weakSpots(s), top = Math.max(1, ...weak.map((w) => w.score))
+  const change = thenAndNow(s), won = goals(s).filter((g) => s.earned[g.id]).sort((a, b) => s.earned[b.id] - s.earned[a.id])
   const days = Array.from({ length: 28 }, (_, i) => { const t = Date.now() - (27 - i) * 864e5, d = s.days[dayKey(t)]; return { t, n: d ? Object.values(d).reduce((a, b) => a + (b ?? 0), 0) : 0 } })
   return <Screen title="Progress" sub="What is improving, and what still costs you games.">
     <div class="stats"><div><b>{s.rating}</b><span>game level</span></div><div><b>{s.puzzle}</b><span>puzzle level</span></div><div><b>{streak(s)}</b><span>day streak</span></div><div><b>{s.games.filter((g) => g.result === 1).length}/{s.games.length}</b><span>recent wins</span></div></div>
+    {change.length > 0 && <section class="panel"><h2>You, then and now</h2>{change.map((c) => <div class="change" key={c.label}><span>{c.label}</span><span class="then">{c.then}</span><b class={c.better ? 'up' : ''}>{c.now}</b></div>)}</section>}
     <section class="panel"><h2>Skill map</h2><p>Blocks fill as things stick. A hollow block is fading and wants a repeat.</p><SkillMap s={s} /></section>
+    <section class="panel"><h2>Unlocks</h2><p>{UNLOCKS.filter((u) => isOpen(s, u.id)).length} of {UNLOCKS.length} open. These are extras: every bit of training is open from the start.</p><Unlocks s={s} /></section>
+    <section class="panel"><h2>Goals reached</h2>{won.length ? <ul class="cups">{won.map((g) => <li key={g.id}><Trophy size={30} /><span><b>{g.label}</b><small>{new Date(s.earned[g.id]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></span></li>)}</ul> : <p>Your first one is a single puzzle away.</p>}</section>
     <section class="panel"><h2>Levels over time</h2>{s.history.length > 2 ? <Trend h={s.history} /> : <p>Play a rated game or solve a few puzzles and your line starts here.</p>}</section>
     <section class="panel"><h2>Where games slip away</h2>{weak.length ? weak.map((w) => <div class="meter" key={w.skill}><span>{SKILL_INFO[w.skill].label}</span><div class="bar"><i style={{ width: (100 * w.score) / top + '%' }} /></div><Btn kind="small" onClick={() => go(SKILL_INFO[w.skill].route)}>Train</Btn></div>) : <p>No mistakes recorded yet. Recent ones count more than old ones, so this list shrinks as you fix things.</p>}</section>
     <section class="panel"><h2>Last four weeks</h2><div class="cal" role="img" aria-label={`Trained on ${days.filter((d) => d.n).length} of the last 28 days`}>{days.map((d) => <i key={d.t} title={`${new Date(d.t).toLocaleDateString()}: ${d.n}`} data-n={d.n === 0 ? 0 : d.n < 5 ? 1 : d.n < 15 ? 2 : 3} />)}</div><p>{FOCUS.map((f) => { const n = Object.values(s.days).reduce((a, d) => a + (d[f.id] ?? 0), 0); return n ? `${f.label}: ${n}` : '' }).filter(Boolean).join('. ') || 'Each square is a day. Brighter means more training.'}</p></section>
   </Screen>
+}
+
+function Unlocks({ s }: { s: State }) {
+  const all = new Map(goals(s).map((g) => [g.id, g]))
+  const use = (u: Unlock) => (u.kind === 'look' ? setSettings({ palette: u.id }) : u.kind === 'blast' ? setSettings({ sparks: u.id }) : go('play'))
+  const on = (u: Unlock) => u.id === (u.kind === 'look' ? s.settings.palette : u.kind === 'blast' ? s.settings.sparks : '')
+  return <ul class="unlocks">{[...UNLOCKS].sort((a, b) => Number(isOpen(s, b.id)) - Number(isOpen(s, a.id))).map((u) => { const g = all.get(u.goal)!, open = isOpen(s, u.id)
+    return <li key={u.id} class={open ? '' : 'shut'}>
+      {u.kind === 'rival' ? <Face bot={botById(u.id, s.rating)} /> : <span class="swatch" aria-hidden="true">{(u.kind === 'look' ? [PALETTES[u.id].light, PALETTES[u.id].dark, PALETTES[u.id].hot, PALETTES[u.id].panel2] : [0, 1, 2, 3].map((i) => SPARKS[u.id].colors![i])).map((c) => <i key={c} style={{ background: c }} />)}</span>}
+      <span><b>{unlockName(u)}</b><small>{open ? g.label : `${g.label}: ${Math.min(g.have, g.need)}/${g.need}`}</small></span>
+      {open && <Btn kind="small" disabled={on(u)} onClick={() => use(u)}>{on(u) ? 'In use' : u.kind === 'rival' ? 'Play' : 'Use it'}</Btn>}</li> })}</ul>
 }
 
 function Trend({ h }: { h: { at: number; r: number; p: number }[] }) {

@@ -13,6 +13,8 @@ export interface Bot {
   maia?: number
   /** Stronger bots use the engine's own strength limiter. */
   elo?: number; movetime?: number
+  /** A habit laid over the human moves, so each special rival trains one thing. */
+  taste?: 'grab' | 'check' | 'wall'
 }
 
 export const BOTS: Bot[] = [
@@ -28,6 +30,27 @@ export const BOTS: Bot[] = [
   { id: 'comet', name: 'Comet', rating: 2200, blurb: 'Stockfish, held back to expert strength.', elo: 2200, movetime: 400 },
   { id: 'nova', name: 'Nova', rating: 3000, blurb: 'Stockfish at full power. Here to teach, not to lose.', depth: 14 },
 ]
+
+/** A rival that is always at your level. Below what the human model covers, stray moves bring it down further. */
+export const echo = (rating: number): Bot => ({ id: 'echo', name: 'Echo', rating, blurb: 'Always at your level. It grows when you do.', maia: Math.max(600, rating), wild: Math.max(0, Math.min(0.35, (600 - rating) / 1000)), depth: 1, noise: Math.max(80, 1000 - rating * 0.7), naive: Math.max(0, 0.5 - rating / 2500) })
+/** Rivals you unlock. They play at your level, each with one strong habit to learn to handle. */
+export const SPECIAL: Pick<Bot, 'id' | 'name' | 'blurb' | 'taste'>[] = [
+  { id: 'magpie', name: 'Magpie', taste: 'grab', blurb: 'Grabs anything it can take, even when it should not. Set traps for it.' },
+  { id: 'banshee', name: 'Banshee', taste: 'check', blurb: 'Loves giving check. Learn to stay calm and keep your king safe.' },
+  { id: 'gargoyle', name: 'Gargoyle', taste: 'wall', blurb: 'Avoids trades and builds a wall. Practice making a plan and breaking through.' },
+]
+export const special = (id: string, rating: number): Bot => ({ ...echo(rating), ...SPECIAL.find((b) => b.id === id)! })
+export const botById = (id: string, rating: number) => BOTS.find((b) => b.id === id) ?? (SPECIAL.some((b) => b.id === id) ? special(id, rating) : echo(rating))
+export const botName = (id: string) => (id === 'echo' ? 'Echo' : [...BOTS, ...SPECIAL].find((b) => b.id === id)?.name ?? id)
+/** Tilts the human move odds toward the habit without ever forcing a move people would not consider. */
+export function flavor(fen: string, odds: Map<string, number>, taste: Bot['taste']) {
+  if (!taste) return odds
+  const c = new Chess(fen)
+  return new Map(c.moves({ verbose: true }).filter((m) => odds.has(uciOf(m))).map((m) => {
+    const w = taste === 'grab' ? (m.captured ? 6 : 1) : taste === 'check' ? (/[+#]/.test(m.san) ? 8 : 1) : m.captured ? 0.2 : m.piece === 'p' ? 2 : 1
+    return [uciOf(m), odds.get(uciOf(m))! * w]
+  }))
+}
 
 const gauss = (rng: () => number) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
 
@@ -57,7 +80,7 @@ export async function botMove(search: Search, fen: string, bot: Bot, rng = Math.
   if (bot.maia) {
     try {
       if (rng() < (bot.wild ?? 0)) { const all = new Chess(fen).moves({ verbose: true }); return uciOf(all[Math.floor(rng() * all.length)]) }
-      return sample(await humanMoves(fen, bot.maia), rng)
+      return sample(flavor(fen, await humanMoves(fen, bot.maia), bot.taste), rng)
     } catch { /* fall back to the engine below */ }
   }
   if (bot.noise) {

@@ -31,7 +31,7 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast, badges = [], outlooks }: BoardProps) {
   const s = useStore().settings
   const pal = PALETTES[s.palette] ?? PALETTES.ember
-  const look: Look = { tilt: s.tilt, pixel: s.pixel, flat: s.flat, effects: reduced() ? 0 : s.effects, coords: s.coords }
+  const look: Look = { tilt: s.tilt, pixel: s.pixel, flat: s.flat, effects: reduced() ? 0 : s.effects, coords: s.coords, sparks: s.sparks }
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), scene = useRef<BoardScene | null>(null)
   const [sel, setSel] = useState<Square | null>(null)
   const [cursor, setCursor] = useState<Square | null>(null)

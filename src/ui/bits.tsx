@@ -4,7 +4,7 @@ import { engineStatus, onEngine, warmUp } from '../core/engine'
 import { Glyph } from '../board/Board'
 import { LEVELS, type Level } from '../core/mastery'
 import type { Explanation } from '../core/explain'
-import { getState, update, type Card } from '../core/store'
+import { getState, saveStatus, update, useStore, type Card } from '../core/store'
 import { fmtEval, winPct, type Verdict } from '../core/evalmath'
 
 export const go = (r: string) => { location.hash = r.replaceAll('/', '--') }
@@ -65,4 +65,10 @@ export function Pips({ level, label = true }: { level: Level; label?: boolean })
 export function Gain({ what, from, to, note }: { what: string; from: Level; to: Level; note?: string }) {
   const up = to.n > from.n, down = to.n < from.n
   return <div class={'gain ' + (up ? 'up' : down ? 'down' : '')}><p><b>{what}</b> {up ? `went up to ${LEVELS[to.n].toLowerCase()}` : down ? `dropped to ${LEVELS[to.n].toLowerCase()}` : `is ${LEVELS[to.n].toLowerCase()}`}</p><Pips level={{ ...to, due: false }} label={false} />{note && <small>{note}</small>}</div>
+}
+
+export function SavedNote() {
+  useStore()
+  const x = saveStatus()
+  return <p class={'saved ' + x} role="status">{x === 'saved' ? 'Saved to your account' : x === 'device' ? 'Saved on this device' : x === 'retrying' ? 'Saved on this device. Trying your account again' : x === 'looking' ? 'Checking your account for saved progress' : 'Saving'}</p>
 }

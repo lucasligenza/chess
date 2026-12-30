@@ -3,7 +3,7 @@ import { Chess, type Color } from 'chess.js'
 import { Board, Glyph } from '../board/Board'
 import type { GlyphKind } from '../board/glyphs'
 import type { ArrowSpec, Badge, Mark } from '../board/scene'
-import { BOTS, botMove, newRating, type Bot } from '../core/bots'
+import { BOTS, botById, botMove, echo, newRating, special, SPECIAL, type Bot } from '../core/bots'
 import { rivalSearch } from '../core/engine'
 import { humanReady, humanStatus, loadHuman, onHuman } from '../core/human'
 import { explainReply, guardWarning, hints, type Explanation } from '../core/explain'
@@ -11,17 +11,19 @@ import { accuracy, before, judge, peers, threat } from '../core/coach'
 import { isError, type Verdict } from '../core/evalmath'
 import { fromUci, hanging, tryMove, uciOf } from '../core/tactics'
 import { loadBook, nameOf, openingName } from '../core/names'
-import { getState, log, setSettings, update, useStore, type Ply, type Settings } from '../core/store'
+import { getState, log, setSettings, update, useStore, type Match as SavedMatch, type Ply, type Settings } from '../core/store'
+import { isOpen } from '../core/rewards'
 import { sfx } from '../core/sound'
 import { Btn, Choice, EngineNote, EvalBar, Explain, Panel, Screen, Table, addCard, go } from './bits'
 
-export interface Setup { fen?: string; side: Color; bot: string }
+export interface Setup { fen?: string; side: Color; bot: string; resume?: SavedMatch }
+const resumed = (): Setup | null => { const m = getState().match; return m ? { side: m.side, bot: m.bot, resume: m } : null }
 let pending: Setup | null = null
 /** Lets lessons and openings hand a position over to the play screen. */
 export const playFrom = (s: Setup) => { pending = s; go('play') ; dispatchEvent(new Event('play-from')) }
 
 export function Play() {
-  const [setup, setSetup] = useState<(Setup & { key: number }) | null>(pending ? { ...pending, key: Date.now() } : null)
+  const [setup, setSetup] = useState<(Setup & { key: number }) | null>(() => { const x = pending ?? resumed(); return x && { ...x, key: Date.now() } })
   useEffect(() => {
     pending = null; loadBook()
     const f = () => { if (pending) { setSetup({ ...pending, key: Date.now() }); pending = null } }
@@ -32,8 +34,7 @@ export function Play() {
 
 function Lobby({ start }: { start: (s: Setup) => void }) {
   const s = useStore()
-  const suited = BOTS.reduce((a, b) => (Math.abs(b.rating - s.rating - 40) < Math.abs(a.rating - s.rating - 40) ? b : a))
-  const [bot, setBot] = useState(suited.id)
+  const [bot, setBot] = useState('echo')
   const [side, setSide] = useState<Color | 'r'>('w')
   const [fen, setFen] = useState('')
   const [err, setErr] = useState('')
@@ -51,8 +52,8 @@ function Lobby({ start }: { start: (s: Setup) => void }) {
   }
   return <Screen title="Pick a rival" sub="Every move you make gets explained. Most rivals copy how people at that rating really play, mistakes included. Ratings are estimates.">
     <EngineNote /><HumanNote />
-    <div class="bots" role="radiogroup" aria-label="Rival">{BOTS.map((b) => <button key={b.id} role="radio" aria-checked={bot === b.id} onClick={() => setBot(b.id)}>
-      <Face bot={b} /><span><b>{b.name}</b> <i>about {b.rating}</i>{b.id === suited.id && <em>Good match</em>}<small>{b.blurb}</small></span></button>)}</div>
+    <div class="bots" role="radiogroup" aria-label="Rival">{[echo(s.rating), ...SPECIAL.filter((b) => isOpen(s, b.id)).map((b) => special(b.id, s.rating)), ...BOTS].map((b) => <button key={b.id} role="radio" aria-checked={bot === b.id} onClick={() => setBot(b.id)}>
+      <Face bot={b} /><span><b>{b.name}</b> <i>about {b.rating}</i>{b.id === 'echo' || b.taste ? <em>Adapts to you</em> : s.earned['beat-' + b.id] ? <em>Beaten</em> : null}<small>{b.blurb}</small></span></button>)}</div>
     <Panel>
       <Choice label="Your side" value={side} options={[['w', 'White'], ['b', 'Black'], ['r', 'Surprise me']]} onPick={setSide} />
       <details><summary>Start from a position</summary><label for="fen">Paste a FEN</label><input id="fen" value={fen} onInput={(e) => { setFen(e.currentTarget.value); setErr('') }} placeholder="Leave empty for a normal game" /></details>
@@ -90,9 +91,9 @@ export function Face({ bot }: { bot: Bot }) {
 
 function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => void }) {
   const s = useStore(), set = s.settings
-  const bot = BOTS.find((b) => b.id === setup.bot)!, me = setup.side
+  const bot = useMemo(() => botById(setup.bot, setup.resume?.level ?? s.rating), []), me = setup.side
   const start = useMemo(() => setup.fen ?? new Chess().fen(), [])
-  const [plies, setPlies] = useState<Ply[]>([])
+  const [plies, setPlies] = useState<Ply[]>(setup.resume?.plies ?? [])
   const [view, setView] = useState<number | null>(null)
   const [ex, setEx] = useState<{ ex: Explanation; san: string; ply: number } | null>(null)
   const [reply, setReply] = useState<{ san: string; why: string[] } | null>(null)
@@ -103,7 +104,7 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
   const [demo, setDemo] = useState<{ fens: string[]; moves: string[]; i: number; label: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [oops, setOops] = useState('')
-  const [helped, setHelped] = useState(false)
+  const [helped, setHelped] = useState(setup.resume?.helped ?? false)
   const [over, setOver] = useState<{ text: string; score: 0 | 0.5 | 1; delta: number } | null>(null)
   const [blast, setBlast] = useState<string | null>(null)
   const live = useRef({ id: 0, plies: [] as Ply[], over: false, saved: '' })
@@ -123,7 +124,9 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
     return () => { on = false }
   }, [fen, myTurn])
   useEffect(() => { loadHuman().catch(() => {}) }, [])
-  useEffect(() => { if (!plies.length && me !== game.turn()) rival([]) ; return () => { live.current.id++ } }, [])
+  // Saved after every move, so closing the page never costs a game. Practice positions are not kept.
+  useEffect(() => { if (!setup.fen && !live.current.over && (plies.length || getState().match)) update(() => ({ match: plies.length ? { at: Date.now(), bot: bot.id, level: bot.rating, side: me, plies, helped } : undefined })) }, [plies, helped])
+  useEffect(() => { if (me !== game.turn() && !game.isGameOver()) rival(plies) ; return () => { live.current.id++ } }, [])
 
   function ended(list: Ply[]): boolean {
     const c = new Chess(start); for (const p of list) c.move(fromUci(p.uci))
@@ -145,7 +148,7 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
       delta = r - st.rating
       const g = { id: Date.now().toString(36), at: Date.now(), bot: bot.id, side: me, result: score, rated, opening: setup.fen ? 'Custom position' : nameOf(list.map((p) => p.uci)), accuracy: accuracy(losses), plies: list }
       live.current.saved = g.id
-      return { rating: r, ratedGames: st.ratedGames + (rated ? 1 : 0), games: list.length > 3 ? [g, ...st.games].slice(0, 30) : st.games, history: rated ? [...st.history, { at: Date.now(), r, p: st.puzzle }].slice(-300) : st.history }
+      return { ...(setup.fen ? {} : { match: undefined }), rating: r, ratedGames: st.ratedGames + (rated ? 1 : 0), games: list.length > 3 ? [g, ...st.games].slice(0, 30) : st.games, history: rated ? [...st.history, { at: Date.now(), r, p: st.puzzle }].slice(-300) : st.history }
     })
     if (list.length >= 8) log('play')
     setOver({ text: why, score, delta })
@@ -263,7 +266,7 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
       {demo ? <Panel><h2>{demo.label}</h2><p>{demo.moves.length ? `Move ${demo.i} of ${demo.moves.length}` : ''}</p><div class="row"><Btn onClick={() => setDemo({ ...demo, i: 0 })}>Replay</Btn><Btn kind="primary" onClick={() => setDemo(null)}>Back to the game</Btn></div></Panel> : <>
         <Flow plies={plies} />
         {over && <Panel tone="hot"><h2>{over.score === 1 ? 'You won!' : over.score === 0 ? `${bot.name} won` : 'A draw'}</h2><p>{over.text}. {over.delta ? `Your rating here moved ${over.delta > 0 ? 'up' : 'down'} ${Math.abs(over.delta)}.` : helped ? 'Hints or takebacks were used, so this one was not rated.' : 'This one was not rated.'}</p>
-          <div class="row"><Btn kind="primary" onClick={() => go('review')}>Review the game</Btn><Btn onClick={() => again({ ...setup, side: setup.fen ? me : me === 'w' ? 'b' : 'w' })}>Rematch</Btn><Btn onClick={() => again(null)}>New rival</Btn></div></Panel>}
+          <div class="row"><Btn kind="primary" onClick={() => go('review')}>Review the game</Btn><Btn onClick={() => again({ ...setup, resume: undefined, side: setup.fen ? me : me === 'w' ? 'b' : 'w' })}>Rematch</Btn><Btn onClick={() => again(null)}>New rival</Btn></div></Panel>}
         {guard && <Panel tone="warn"><h2>Hold on</h2><p>{guard.text}</p><div class="row"><Btn kind="primary" onClick={() => setGuard(null)}>Let me rethink</Btn><Btn onClick={() => play(guard.uci, true)}>Play it anyway</Btn></div></Panel>}
         {card && <Panel><Explain ex={card.ex} san={card.san} onLine={viewed ? undefined : showLine} hideBetter={ask && !viewed} />
           {ask && !viewed && <><p>There is a better move here. Want to look for it?</p><div class="row"><Btn kind="primary" onClick={undo}>Try again</Btn><Btn onClick={() => { setAsk(false); rival(plies) }}>Show me and play on</Btn></div></>}</Panel>}
@@ -271,7 +274,7 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
         {reply && view === null && !over && <Panel><p class="tag"><b class="v">{bot.name}</b><span>played {reply.san}</span></p>{reply.why.map((w) => <p key={w}>{w}</p>)}{danger && myTurn && <p class="threat"><b>Watch out.</b> {danger.text}</p>}</Panel>}
         {hint && view === null && !over && <Panel><h2>Hint</h2>{hint.list.slice(0, hint.n).map((h) => <p key={h}>{h}</p>)}</Panel>}
         {named && <p class="opening">{named}</p>}
-        {!over && <div class="row"><Btn onClick={giveHint} disabled={!myTurn || busy}>{hint ? 'More help' : 'Hint'}</Btn><Btn onClick={undo} disabled={!plies.some((p) => p.mine)}>Take back</Btn><Resign onYes={() => { live.current.id++; setBusy(false); setAsk(false); plies.length > 1 ? finish(plies, 0, 'You resigned') : again(null) }} /></div>}
+        {!over && <div class="row"><Btn onClick={giveHint} disabled={!myTurn || busy}>{hint ? 'More help' : 'Hint'}</Btn><Btn onClick={undo} disabled={!plies.some((p) => p.mine)}>Take back</Btn><Resign onYes={() => { live.current.id++; setBusy(false); setAsk(false); plies.length > 1 ? finish(plies, 0, 'You resigned') : (update(() => ({ match: undefined })), again(null)) }} /></div>}
       </>}
     </Table>
   </Screen>

@@ -2,6 +2,8 @@ import { srsNext, type Srs, type State } from './store'
 
 /** One five-step scale for everything you can learn, so the same picture always means the same thing. */
 export interface Level { n: 0 | 1 | 2 | 3 | 4 | 5; due: boolean }
+/** Id of the king and queen mate lesson. */
+export const KQ_LESSON = 'kq'
 export const LEVELS = ['New', 'Started', 'Getting it', 'Solid', 'Strong', 'Mastered'] as const
 const clamp = (n: number) => Math.max(0, Math.min(5, n)) as Level['n']
 

@@ -3,7 +3,6 @@ import { Chess } from 'chess.js'
 import { Board } from '../board/Board'
 import { OPENINGS, RULES, type Opening, type OpeningLine } from '../data/openings'
 import { uciOf } from '../core/tactics'
-import { BOTS } from '../core/bots'
 import { met, ofSrs, practiced, when } from '../core/mastery'
 import { log, update, useStore } from '../core/store'
 import { sfx } from '../core/sound'
@@ -31,8 +30,6 @@ function List() {
   </Screen>
 }
 
-const near = (b: typeof BOTS, r: number) => b.reduce((x, y) => (Math.abs(y.rating - r) < Math.abs(x.rating - r) ? y : x)).id
-
 function Trainer({ o, line, drill }: { o: Opening; line: OpeningLine; drill: boolean }) {
   const steps = useMemo(() => { const c = new Chess(); return line.moves.map((e) => { const [san, why] = e.split('|'), fen = c.fen(), m = c.move(san); return { san: m.san, why, fen, uci: uciOf(m), mine: m.color === o.side, after: c.fen() } }) }, [])
   const s = useStore()
@@ -52,7 +49,7 @@ function Trainer({ o, line, drill }: { o: Opening; line: OpeningLine; drill: boo
       <div class="bar"><i style={{ width: `${(100 * at) / steps.length}%` }} /></div>
       {end ? <Panel tone="good"><h2>{drill ? (miss ? `Done, with ${miss} ${miss === 1 ? 'slip' : 'slips'}` : 'Perfect from memory') : 'That is the line'}</h2><p>{line.after}</p>{s.lines[line.id] && <Gain what={line.name} from={ofSrs(was.current)} to={ofSrs(s.lines[line.id])} note={!drill ? 'Play it from memory to move it up.' : miss ? 'Play it once more without a slip.' : `Repeat it ${when(s.lines[line.id].due)} to go higher.`} />}<h3>What to do next</h3><ul class="plan">{o.plan.map((p) => <li key={p}>{p}</li>)}</ul>
         <div class="row">{!drill || miss ? <Btn kind="primary" onClick={() => { go(`openings/${line.id}/drill`); if (drill) { was.current = s.lines[line.id]; setAt(0); setMiss(0) } }}>{drill ? 'Again' : 'Now from memory'}</Btn> : <Btn kind="primary" onClick={() => go('openings')}>More lines</Btn>}
-          <Btn onClick={() => { playFrom({ fen, side: o.side, bot: near(BOTS, s.rating) }) }}>Play on from here</Btn></div></Panel>
+          <Btn onClick={() => { playFrom({ fen, side: o.side, bot: 'echo' }) }}>Play on from here</Btn></div></Panel>
         : <Panel>{st.mine ? <><h2>{show ? `Play ${st.san}` : 'Your move'}</h2>{show ? st.why && <p>{st.why}</p> : <p>{bad ? '' : 'What comes next?'}</p>}{bad && <p class="err">{bad} is not the move in this line.</p>}{drill && !help && <Btn onClick={() => { setHelp(true); setMiss(miss + 1) }}>Show me</Btn>}</>
           : <><h2>{o.side === 'w' ? 'Black' : 'White'} plays {st.san}</h2>{st.why && <p>{st.why}</p>}</>}
           {prev && !prev.mine && st.mine && prev.why && <p class="quiet">Their {prev.san}: {prev.why}</p>}
