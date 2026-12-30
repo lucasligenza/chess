@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess, type Color } from 'chess.js'
 import { Board, Glyph } from '../board/Board'
 import type { GlyphKind } from '../board/glyphs'
@@ -14,7 +14,7 @@ import { loadBook, nameOf, openingName } from '../core/names'
 import { getState, log, setSettings, update, useStore, type Match as SavedMatch, type Ply, type Settings } from '../core/store'
 import { isOpen } from '../core/rewards'
 import { sfx } from '../core/sound'
-import { Btn, Choice, EngineNote, EvalBar, Explain, Panel, Screen, Table, addCard, go } from './bits'
+import { Btn, Choice, EngineNote, EvalBar, Explain, Panel, Screen, VERDICT, addCard, go } from './bits'
 
 export interface Setup { fen?: string; side: Color; bot: string; resume?: SavedMatch }
 const resumed = (): Setup | null => { const m = getState().match; return m ? { side: m.side, bot: m.bot, resume: m } : null }
@@ -105,6 +105,9 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
   const [busy, setBusy] = useState(false)
   const [oops, setOops] = useState('')
   const [helped, setHelped] = useState(setup.resume?.helped ?? false)
+  const [menu, setMenu] = useState(false)
+  // The game takes the whole screen, so nothing it shows is ever below the fold.
+  useLayoutEffect(() => { document.documentElement.classList.add('staged'); scrollTo(0, 0); return () => document.documentElement.classList.remove('staged') }, [])
   const [over, setOver] = useState<{ text: string; score: 0 | 0.5 | 1; delta: number } | null>(null)
   const [blast, setBlast] = useState<string | null>(null)
   const live = useRef({ id: 0, plies: [] as Ply[], over: false, saved: '' })
@@ -254,30 +257,68 @@ function Match({ setup, again }: { setup: Setup; again: (s: Setup | null) => voi
   const cp = (viewed ?? [...plies].reverse().find((p) => p.cp !== undefined))?.cp ?? null
   const named = openingName(shown)
 
-  return <Screen title={`You against ${bot.name}`} wide>
-    <Table board={<>
-      <Board fen={shown} side={me} last={lastU ? arrowOf(lastU) : null} mover={!demo && view === null && myTurn && !busy && !ask && !guard ? me : null} onMove={play} marks={marks} badges={badges} outlooks={set.outlook} arrows={arrows} blast={blast} />
-      {set.evalBar && set.voice !== 'quiet' && <EvalBar cp={cp} side={me} />}
-      <Moves plies={plies} view={view} pick={(i) => { setDemo(null); setView(i === plies.length - 1 ? null : i) }} first={new Chess(start).turn()} />
-      <Helpers />
-    </>}>
-      <EngineNote />{bot.maia && <HumanNote />}
-      {oops && <div class="notice" role="alert"><p>{oops}</p>{!myTurn && !over && <Btn onClick={() => rival(plies)}>Try again</Btn>}</div>}
-      {demo ? <Panel><h2>{demo.label}</h2><p>{demo.moves.length ? `Move ${demo.i} of ${demo.moves.length}` : ''}</p><div class="row"><Btn onClick={() => setDemo({ ...demo, i: 0 })}>Replay</Btn><Btn kind="primary" onClick={() => setDemo(null)}>Back to the game</Btn></div></Panel> : <>
-        <Flow plies={plies} />
-        {over && <Panel tone="hot"><h2>{over.score === 1 ? 'You won!' : over.score === 0 ? `${bot.name} won` : 'A draw'}</h2><p>{over.text}. {over.delta ? `Your rating here moved ${over.delta > 0 ? 'up' : 'down'} ${Math.abs(over.delta)}.` : helped ? 'Hints or takebacks were used, so this one was not rated.' : 'This one was not rated.'}</p>
-          <div class="row"><Btn kind="primary" onClick={() => go('review')}>Review the game</Btn><Btn onClick={() => again({ ...setup, resume: undefined, side: setup.fen ? me : me === 'w' ? 'b' : 'w' })}>Rematch</Btn><Btn onClick={() => again(null)}>New rival</Btn></div></Panel>}
-        {guard && <Panel tone="warn"><h2>Hold on</h2><p>{guard.text}</p><div class="row"><Btn kind="primary" onClick={() => setGuard(null)}>Let me rethink</Btn><Btn onClick={() => play(guard.uci, true)}>Play it anyway</Btn></div></Panel>}
-        {card && <Panel><Explain ex={card.ex} san={card.san} onLine={viewed ? undefined : showLine} hideBetter={ask && !viewed} />
-          {ask && !viewed && <><p>There is a better move here. Want to look for it?</p><div class="row"><Btn kind="primary" onClick={undo}>Try again</Btn><Btn onClick={() => { setAsk(false); rival(plies) }}>Show me and play on</Btn></div></>}</Panel>}
-        {!card && !guard && !over && <Panel><h2>{busy && !myTurn ? `${bot.name} is thinking` : busy ? 'Checking your move' : plies.length ? 'Your move' : me === 'w' ? 'You are White. Make your first move' : 'You are Black'}</h2>{!busy && <p>Look for checks, captures and threats, yours and theirs.</p>}</Panel>}
-        {reply && view === null && !over && <Panel><p class="tag"><b class="v">{bot.name}</b><span>played {reply.san}</span></p>{reply.why.map((w) => <p key={w}>{w}</p>)}{danger && myTurn && <p class="threat"><b>Watch out.</b> {danger.text}</p>}</Panel>}
-        {hint && view === null && !over && <Panel><h2>Hint</h2>{hint.list.slice(0, hint.n).map((h) => <p key={h}>{h}</p>)}</Panel>}
-        {named && <p class="opening">{named}</p>}
-        {!over && <div class="row"><Btn onClick={giveHint} disabled={!myTurn || busy}>{hint ? 'More help' : 'Hint'}</Btn><Btn onClick={undo} disabled={!plies.some((p) => p.mine)}>Take back</Btn><Resign onYes={() => { live.current.id++; setBusy(false); setAsk(false); plies.length > 1 ? finish(plies, 0, 'You resigned') : (update(() => ({ match: undefined })), again(null)) }} /></div>}
-      </>}
-    </Table>
-  </Screen>
+  const status = over ? over.text : guard || ask ? 'Your choice' : busy && !myTurn ? 'Thinking' : busy ? 'Checking your move' : 'Your move'
+  const cur = view ?? plies.length - 1, look = (i: number) => { setDemo(null); setView(i >= plies.length - 1 ? null : Math.max(0, i)) }
+  const list = <Moves plies={plies} view={view} pick={look} first={new Chess(start).turn()} />
+  const said = card?.ex, talk = view === null && !over
+  // Lower numbers matter more: when space runs out, the highest number leaves first and stays readable under More.
+  const notes: Note[] = demo ? [[1, <h2>{demo.label}</h2>], [1, <p>{demo.moves.length ? `Move ${demo.i} of ${demo.moves.length}` : ''}</p>]]
+    : guard ? [[1, <h2>Hold on</h2>], [1, <p>{guard.text}</p>]] : [
+      ...(over && view === null ? [[1, <h2>{over.score === 1 ? 'You won!' : over.score === 0 ? `${bot.name} won` : 'A draw'}</h2>], [1, <p>{over.text}. {over.delta ? `Your rating here moved ${over.delta > 0 ? 'up' : 'down'} ${Math.abs(over.delta)}.` : helped ? 'Hints or takebacks were used, so this one was not rated.' : 'This one was not rated.'}</p>]] as Note[] : []),
+      ...(hint && talk ? [[1, <h2>Hint</h2>], [1, <p>{hint.list[hint.n - 1]}</p>], ...hint.list.slice(0, hint.n - 1).map((h) => [4, <p>{h}</p>] as Note)] as Note[] : []),
+      ...(said && !(hint && talk) && !(over && view === null) ? [
+        [1, <p class="tag"><Glyph kind={said.verdict} size={24} /><b class={'v ' + said.verdict}>{VERDICT[said.verdict]}</b><span>You played {card!.san}</span></p>],
+        [1, <h2>{said.headline}</h2>], ...said.why.map((w, i) => [i ? 6 + i : 3, <p>{w}</p>] as Note),
+        ...(ask && !viewed ? [[1, <p><b>There is a better move here. Want to look for it?</b></p>]] : said.better ? [[2, <p class="better"><b>Better: {said.better.san}</b></p>], ...(said.better.why[0] ? [[5, <p>{said.better.why[0]}</p>]] : [])] : []),
+        ...(!viewed && !ask && (said.better || said.punish) ? [[5, <div class="row">{said.better && <Btn kind="small" onClick={() => showLine(said.better!.pv, 'before')}>Show the better line</Btn>}{said.punish && <Btn kind="small" onClick={() => showLine(said.punish!.pv, 'after')}>Show what goes wrong</Btn>}</div>]] : []),
+        ...(said.peers && !ask ? [[9, <p class="peers">{said.peers}</p>]] : []),
+      ] as Note[] : []),
+      ...(reply && talk && !ask ? [[2, <p><b>{bot.name} played {reply.san}.</b></p>], ...(reply.why[0] ? [[4, <p>{reply.why[0]}</p>]] : [])] as Note[] : []),
+      ...(danger && myTurn && talk ? [[1, <p class="threat"><b>Watch out.</b> {danger.text}</p>]] as Note[] : []),
+      ...(!said && !hint && !over && !reply ? [[1, <h2>{plies.length ? 'Your move' : me === 'w' ? 'You are White. Make your first move' : 'You are Black'}</h2>], [5, <p>Look for checks, captures and threats, yours and theirs.</p>]] as Note[] : []),
+      ...(plies.some((p) => p.mine && p.ex) ? [[8, <Flow plies={plies} />]] as Note[] : []),
+      ...(named ? [[10, <p class="opening">{named}</p>]] as Note[] : []),
+    ]
+  const resign = <Resign onYes={() => { live.current.id++; setMenu(false); setBusy(false); setAsk(false); plies.length > 1 ? finish(plies, 0, 'You resigned') : (update(() => ({ match: undefined })), again(null)) }} />
+
+  return <main class="stage">
+    <h1 class="sr">You against {bot.name}</h1>
+    <header><button class="back" aria-label={over ? 'Pick another rival' : 'Leave, your game is saved'} onClick={() => (over || setup.fen ? again(null) : go('home'))}>&lt;</button><Face bot={bot} /><p><b>{bot.name}</b><small role="status">{status}</small></p>{set.evalBar && set.voice !== 'quiet' && <EvalBar cp={cp} side={me} />}</header>
+    <div class="play"><Board fill fen={shown} side={me} last={lastU ? arrowOf(lastU) : null} mover={!demo && view === null && myTurn && !busy && !ask && !guard ? me : null} onMove={play} marks={marks} badges={badges} outlooks={set.outlook} arrows={arrows} blast={blast} /></div>
+    <div class="strip">{list}</div>
+    <div class={'coach ' + (guard ? 'warn' : over ? 'hot' : '')}><EngineNote />{bot.maia && <HumanNote />}
+      {oops ? <div class="notice" role="alert"><p>{oops}</p>{!myTurn && !over && <Btn onClick={() => rival(plies)}>Try again</Btn>}</div> : <Fit notes={notes} />}</div>
+    <div class="acts">
+      {demo ? <><Btn onClick={() => setDemo({ ...demo, i: 0 })}>Replay</Btn><Btn kind="primary" onClick={() => setDemo(null)}>Back to the game</Btn></>
+        : guard ? <><Btn kind="primary" onClick={() => setGuard(null)}>Let me rethink</Btn><Btn onClick={() => play(guard.uci, true)}>Play it anyway</Btn></>
+        : ask && !viewed ? <><Btn kind="primary" onClick={undo}>Try again</Btn><Btn onClick={() => { setAsk(false); rival(plies) }}>Show me and play on</Btn></>
+        : over && view === null ? <><Btn kind="primary" onClick={() => go('review')}>Review</Btn><Btn onClick={() => again({ ...setup, resume: undefined, side: setup.fen ? me : me === 'w' ? 'b' : 'w' })}>Rematch</Btn><Btn onClick={() => again(null)}>New rival</Btn></>
+        : <><span class="step"><button aria-label="Previous move" disabled={cur < 1} onClick={() => look(cur - 1)}>&lt;</button><button aria-label="Next move" disabled={view === null} onClick={() => look(cur + 1)}>&gt;</button></span>
+          {view !== null ? <Btn kind="primary" onClick={() => setView(null)}>Back to now</Btn> : <><Btn onClick={giveHint} disabled={!myTurn || busy}>{hint ? 'More help' : 'Hint'}</Btn><Btn onClick={undo} disabled={!plies.some((p) => p.mine)}>Take back</Btn></>}</>}
+      {!guard && !demo && !(over && view === null) && !(ask && !viewed) && <Btn onClick={() => setMenu(true)}>More</Btn>}
+    </div>
+    {menu && <div class="sheet" role="dialog" aria-label="More about this game" onKeyDown={(e) => e.key === 'Escape' && setMenu(false)}><div class="row"><Btn kind="primary" onClick={() => setMenu(false)}>Back to the board</Btn>{!over && resign}</div>
+      {list}{card && <Panel><Explain ex={card.ex} san={card.san} hideBetter={ask && !viewed} onLine={viewed || ask ? undefined : (pv, from) => { setMenu(false); showLine(pv, from) }} /></Panel>}
+      {reply && !over && <Panel><h2>{bot.name} played {reply.san}</h2>{reply.why.map((w) => <p key={w}>{w}</p>)}</Panel>}<Helpers /></div>}
+  </main>
+}
+
+type Note = [priority: number, body: preact.ComponentChildren]
+/** Shows as much coaching as fits without scrolling, dropping the least important lines first. */
+function Fit({ notes }: { notes: Note[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const fit = () => {
+    const el = ref.current; if (!el) return
+    const kids = [...el.children] as HTMLElement[], order = kids.map((k, i) => [k, notes[i]?.[0] ?? 0, i] as const).sort((a, b) => b[1] - a[1] || b[2] - a[2])
+    el.classList.remove('tiny'); for (const k of kids) k.hidden = false
+    const over = () => el.scrollHeight > el.clientHeight + 1
+    for (const [k, p] of order) { if (!over()) return; if (p >= 3) k.hidden = true }
+    if (over()) el.classList.add('tiny')
+    for (const [k, p] of order) { if (!over()) return; if (p === 2) k.hidden = true }
+  }
+  useLayoutEffect(fit)
+  useEffect(() => { const ro = new ResizeObserver(fit); ro.observe(ref.current!); document.fonts?.ready.then(fit); return () => ro.disconnect() }, [notes])
+  return <div class="fit" ref={ref} aria-live="polite">{notes.map(([, n], i) => <div key={i}>{n}</div>)}</div>
 }
 
 const WEIGHT: Record<Verdict, number> = { book: 4, best: 5, great: 5, good: 4, inaccuracy: 3, mistake: 2, blunder: 1 }

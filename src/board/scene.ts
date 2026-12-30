@@ -5,7 +5,7 @@ import { iconCanvas, N, outlineGeometry, pieceColors, pieceGeometry, voxels } fr
 import { glyphCanvas, type GlyphKind } from './glyphs'
 import type { Palette } from './palettes'
 
-export interface Look { tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sparks?: string }
+export interface Look { tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sparks?: string; fill?: boolean }
 export type Tone = 'good' | 'bad' | 'info' | 'last' | 'select' | 'dot' | 'risk' | 'win' | 'cursor'
 export interface Badge { square: string; kind: GlyphKind }
 export interface Mark { square: string; tone: Tone }
@@ -16,6 +16,10 @@ interface Tween { t: number; dur: number; step: (k: number) => void; end?: () =>
 
 const X = (s: string) => s.charCodeAt(0) - 97 - 3.5
 const Z = (s: string) => 3.5 - (Number(s[1]) - 1)
+/** Rim around the tiles and whole texture, in texels. A tile is 16. */
+const M = 3, T = 128 + 2 * M, SPAN = T / 16 + 0.05, FRONT = 0.5
+/** How much height the view needs at an angle, with headroom for the tallest piece on the far rank. */
+const tall = (el: number, flat: boolean) => (SPAN + FRONT) * Math.sin(el) + (flat ? 0 : 1.75 * Math.cos(el))
 const FONT: Record<string, string> = {
   a: '010101111101101', b: '110101110101110', c: '011100100100011', d: '110101101101110', e: '111100110100111', f: '111100110100100', g: '011100101101011', h: '101101111101101',
   1: '010110010010111', 2: '110001010100111', 3: '110001010001110', 4: '101101111001001', 5: '111100110001110', 6: '011100110101010', 7: '111001010010010', 8: '010101010101010',
@@ -41,6 +45,7 @@ export class BoardScene {
   private bits: { mesh: THREE.InstancedMesh; p: Float32Array; v: Float32Array; n: number; life: number }[] = []
   private waves: { x: number; z: number; t: number; power: number }[] = []
   private raf = 0
+  private angle = 0.9
   private last = 0
   private shake = 0
   private fen = ''
@@ -77,12 +82,12 @@ export class BoardScene {
   private buildBoard() {
     if (this.board) this.scene.remove(this.board)
     const g = new THREE.Group(), p = this.pal
-    const c = document.createElement('canvas'); c.width = c.height = 148
+    const c = document.createElement('canvas'); c.width = c.height = T
     const x = c.getContext('2d')!
-    x.fillStyle = p.rim; x.fillRect(0, 0, 148, 148)
-    x.fillStyle = 'rgba(255,255,255,.13)'; x.fillRect(8, 8, 132, 132)
+    x.fillStyle = p.rim; x.fillRect(0, 0, T, T)
+    x.fillStyle = 'rgba(255,255,255,.13)'; x.fillRect(M - 1, M - 1, 130, 130)
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
-      const light = (r + f) % 2 === 0, X0 = 10 + f * 16, Y0 = 10 + r * 16
+      const light = (r + f) % 2 === 0, X0 = M + f * 16, Y0 = M + r * 16
       x.fillStyle = light ? p.light : p.dark; x.fillRect(X0, Y0, 16, 16)
       x.fillStyle = light ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.10)'; x.fillRect(X0, Y0, 16, 1); x.fillRect(X0, Y0, 1, 16)
       x.fillStyle = 'rgba(0,0,0,.14)'; x.fillRect(X0, Y0 + 15, 16, 1); x.fillRect(X0 + 15, Y0, 1, 16)
@@ -91,16 +96,18 @@ export class BoardScene {
       for (let i = 0; i < 9; i++) { const h = (r * 73 + f * 151 + i * 97) * 2654435761 >>> 0; x.fillRect(X0 + 2 + (h % 12), Y0 + 2 + ((h >>> 8) % 12), 1, 1) }
     }
     if (this.look.coords) {
-      x.fillStyle = p.dim
-      const glyph = (ch: string, gx: number, gy: number) => [...FONT[ch]].forEach((b, i) => {
-        if (b !== '1') return
-        const dx = i % 3, dy = Math.floor(i / 3)
-        this.side === 'w' ? x.fillRect(gx + dx, gy + dy, 1, 1) : x.fillRect(gx + 2 - dx, gy + 4 - dy, 1, 1)
-      })
-      for (let i = 0; i < 8; i++) {
-        glyph('abcdefgh'[i], 17 + i * 16, this.side === 'w' ? 141 : 2)
-        glyph(String(8 - i), this.side === 'w' ? 3 : 142, 16 + i * 16)
+      // Numbers sit in the corner of the edge tiles, so the board itself can use the full width. Letters go on the front edge.
+      const w = this.side === 'w'
+      const glyph = (ch: string, f: number, r: number) => {
+        x.fillStyle = (r + f) % 2 === 0 ? p.dark : p.light
+        const X0 = M + f * 16, Y0 = M + r * 16;
+        [...FONT[ch]].forEach((b, i) => {
+          if (b !== '1') return
+          const dx = 1 + (i % 3), dy = 1 + Math.floor(i / 3)
+          w ? x.fillRect(X0 + dx, Y0 + dy, 1, 1) : x.fillRect(X0 + 15 - dx, Y0 + 15 - dy, 1, 1)
+        })
       }
+      for (let i = 0; i < 8; i++) { glyph(String(8 - i), w ? 0 : 7, i) }
     }
     const tex = new THREE.CanvasTexture(c)
     tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false
@@ -112,20 +119,28 @@ export class BoardScene {
         float bayer(vec2 p){ p=mod(floor(p),4.); float x=p.x,y=p.y; float a=mod(x,2.),b=mod(y,2.),c=floor(x/2.),d=floor(y/2.);
           return (4.*mod(2.*a+3.*b,4.)+mod(2.*c+3.*d,4.)+.5)/16.; }
         void main(){
-          vec3 c=texture2D(map,u).rgb; vec2 q=floor(u*148.); vec2 pos=(q+.5)/16.-4.625; float e=0.;
+          vec3 c=texture2D(map,u).rgb; vec2 q=floor(u*${T}.); vec2 pos=(q+.5)/16.-${T / 32}; float e=0.;
           for(int i=0;i<4;i++){ vec4 k=waves[i]; if(k.w<=0.) continue; float d=distance(pos,vec2(k.x,-k.y)); float r=k.z*9.;
             e=max(e,k.w*(1.-k.z)*smoothstep(1.3,0.,abs(d-r))); }
           gl_FragColor=vec4(e>bayer(q)? mix(hot,vec3(1.),step(.75,e)) : c,1.);
         }`,
     })
-    const W = 148 / 16
+    const W = T / 16
     const top = new THREE.Mesh(new THREE.PlaneGeometry(W, W), this.boardMat)
     top.rotation.x = -Math.PI / 2
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(W, 0.55, W), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.rim).multiplyScalar(0.6) }))
-    skirt.position.y = -0.285
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, W), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.hot).multiplyScalar(0.75) }))
-    lip.position.y = -0.3; lip.scale.set(1.006, 1, 1.006)
-    g.add(top, skirt, lip)
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(W, 0.55, W + FRONT), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.rim).multiplyScalar(0.6) }))
+    const front = this.side === 'w' ? 1 : -1
+    skirt.position.set(0, -0.285, (front * FRONT) / 2)
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(W, 0.12, W + FRONT), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.hot).multiplyScalar(0.75) }))
+    lip.position.set(0, -0.3, (front * FRONT) / 2); lip.scale.set(1.006, 1, 1.006)
+    const e = document.createElement('canvas'); e.width = T; e.height = 8
+    const y = e.getContext('2d')!
+    y.fillStyle = p.rim; y.fillRect(0, 0, T, 8); y.fillStyle = p.ink
+    if (this.look.coords) for (let i = 0; i < 8; i++) [...FONT['abcdefgh'[this.side === 'w' ? i : 7 - i]]].forEach((b, j) => { if (b === '1') y.fillRect(M + i * 16 + 7 + (j % 3), 1 + Math.floor(j / 3), 1, 1) })
+    const et = new THREE.CanvasTexture(e); et.magFilter = et.minFilter = THREE.NearestFilter; et.generateMipmaps = false
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(W, FRONT), new THREE.MeshBasicMaterial({ map: et }))
+    edge.rotation.set(-Math.PI / 2, 0, this.side === 'w' ? 0 : Math.PI); edge.position.z = front * (W / 2 + FRONT / 2)
+    g.add(top, skirt, lip, edge)
     this.board = g
     this.scene.add(g)
   }
@@ -269,7 +284,7 @@ export class BoardScene {
     const old = new Set(this.badgeList.map((b) => b.square + b.kind))
     this.badgeList = list
     this.badges.clear()
-    const right = this.side === 'w' ? 1 : -1, el = this.look.flat ? Math.PI / 2 : (this.look.tilt * Math.PI) / 180
+    const right = this.side === 'w' ? 1 : -1, el = this.look.flat ? Math.PI / 2 : this.angle
     for (const b of list) {
       let m = this.badgeMat.get(b.kind)
       if (!m) {
@@ -334,23 +349,31 @@ export class BoardScene {
     this.size = { w, h }
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(Math.max(80, Math.round(w / this.look.pixel)), Math.max(80, Math.round(h / this.look.pixel)), false)
-    const el = this.look.flat ? Math.PI / 2 : (this.look.tilt * Math.PI) / 180
+    this.angle = this.fitAngle(w, h)
+    const el = this.look.flat ? Math.PI / 2 : this.angle
     const s = this.side === 'w' ? 1 : -1
     this.base.set(0, Math.sin(el) * 20, Math.cos(el) * 20 * s)
     this.cam.up.set(0, this.look.flat ? 0 : 1, this.look.flat ? -s : 0)
     this.cam.position.copy(this.base); this.cam.lookAt(0, 0, 0)
     // Fit the tilted board plus headroom for the tallest piece on the far rank.
-    const up = this.look.flat ? 0 : 1.4 * Math.cos(el), needH = 9.35 * Math.sin(el) + 0.6 * Math.cos(el) + up, needW = 9.4
+    const up = this.look.flat ? 0 : 1.3 * Math.cos(el), needH = tall(el, this.look.flat), needW = SPAN + 0.05
     const k = Math.max(needW / w, needH / h)
     this.cam.left = (-w * k) / 2; this.cam.right = (w * k) / 2
-    const mid = (up - 0.55 * Math.cos(el)) / 2
+    const mid = (up - 0.42 * Math.cos(el) - FRONT * Math.sin(el)) / 2
     this.cam.top = mid + (h * k) / 2; this.cam.bottom = mid - (h * k) / 2
     this.cam.near = 0.1; this.cam.far = 60
     this.cam.updateProjectionMatrix()
     this.kick()
   }
+  /** In a game the view leans back or stands up a little so the board is as large as the space allows. */
+  private fitAngle(w: number, h: number) {
+    const own = (this.look.tilt * Math.PI) / 180
+    if (!this.look.fill) return own
+    for (let d = Math.max(this.look.tilt, 62); d > 42; d--) if ((tall((d * Math.PI) / 180, false) / (SPAN + 0.05)) * w <= h) return (d * Math.PI) / 180
+    return (42 * Math.PI) / 180
+  }
   /** Height over width that fits the board exactly at the current tilt. */
-  static aspect(l: Look) { const e = l.flat ? Math.PI / 2 : (l.tilt * Math.PI) / 180; return (9.35 * Math.sin(e) + (l.flat ? 0 : 2 * Math.cos(e))) / 9.4 }
+  static aspect(l: Look) { const e = l.flat ? Math.PI / 2 : (l.tilt * Math.PI) / 180; return tall(e, l.flat) / (SPAN + 0.05) }
 
   private kick() { if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.frame) } }
   private frame = (now: number) => {

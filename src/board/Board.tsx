@@ -24,14 +24,16 @@ export interface BoardProps {
   badges?: Badge[]
   /** Marks each square a picked-up piece can go to as fine, risky or winning. */
   outlooks?: boolean
+  /** Fill the box it is given instead of keeping its own shape. */
+  fill?: boolean
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast, badges = [], outlooks }: BoardProps) {
+export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast, badges = [], outlooks, fill }: BoardProps) {
   const s = useStore().settings
   const pal = PALETTES[s.palette] ?? PALETTES.ember
-  const look: Look = { tilt: s.tilt, pixel: s.pixel, flat: s.flat, effects: reduced() ? 0 : s.effects, coords: s.coords, sparks: s.sparks }
+  const look: Look = { tilt: s.tilt, pixel: s.pixel, flat: s.flat, effects: reduced() ? 0 : s.effects, coords: s.coords, sparks: s.sparks, fill }
   const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null), scene = useRef<BoardScene | null>(null)
   const [sel, setSel] = useState<Square | null>(null)
   const [cursor, setCursor] = useState<Square | null>(null)
@@ -138,7 +140,7 @@ export function Board({ fen, last, side, mover = null, onMove, onSquare, marks =
   }
   const at = cursor && chess.get(cursor)
   return (
-    <div class="board" ref={box} data-fen={fen} style={{ aspectRatio: String(1 / BoardScene.aspect(look)) }}>
+    <div class={fill ? 'board fill' : 'board'} ref={box} data-fen={fen} style={fill ? undefined : { aspectRatio: String(1 / BoardScene.aspect(look)) }}>
       <canvas ref={cv} tabIndex={0} role="application" aria-label="Chess board. Arrow keys move the cursor, Enter picks up and puts down a piece."
         onPointerDown={down} onPointerMove={moveP} onPointerUp={up} onPointerCancel={() => { if (drag.current) scene.current?.release(drag.current.from); drag.current = null }}
         onKeyDown={onKey} onBlur={() => setCursor(null)} />
