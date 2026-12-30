@@ -1,0 +1,42 @@
+import { useState } from 'preact/hooks'
+import { Board } from '../board/Board'
+import { PALETTES } from '../board/palettes'
+import { OPENINGS } from '../data/openings'
+import { defaults, FOCUS, getState, replaceState, setSettings, useStore } from '../core/store'
+import { Btn, Choice, Panel, Screen, Table } from './bits'
+
+const yes: [boolean, string][] = [[true, 'On'], [false, 'Off']]
+export function Tune() {
+  const s = useStore(), t = s.settings, [io, setIo] = useState(''), [note, setNote] = useState(''), [wipe, setWipe] = useState(false)
+  const load = () => { try { const x = JSON.parse(io); if (x?.v !== 1) throw 0; replaceState(x); setNote('Loaded.') } catch { setNote('That is not a backup from this trainer.') } }
+  const copy = async () => { const j = JSON.stringify(getState()); setIo(j); try { await navigator.clipboard.writeText(j); setNote('Copied. Keep it somewhere safe.') } catch { setNote('Select the text below and copy it.') } }
+  return <Screen title="Tune your trainer" sub="Shape it around how you learn. Changes apply straight away.">
+    <section class="panel"><h2>What to spend time on</h2>
+      {FOCUS.map((f) => <Choice key={f.id} label={f.label} help={f.what} value={t.focus[f.id]} options={[[0, 'Off'], [1, 'Some'], [2, 'More'], [3, 'Lots']]} onPick={(v) => setSettings({ focus: { ...t.focus, [f.id]: v as 0 | 1 | 2 | 3 } })} />)}
+      <Choice label="Time per day" value={t.minutes} options={[[10, '10 min'], [20, '20 min'], [30, '30 min'], [45, '45 min'], [60, '60 min']]} onPick={(minutes) => setSettings({ minutes })} />
+      <Choice label="Shift the plan toward my mistakes" help="Adds time to whatever has been losing you games lately." value={t.adapt} options={yes} onPick={(adapt) => setSettings({ adapt })} />
+      <Choice label="Puzzle difficulty" value={t.stretch} options={[[-1, 'Confidence'], [0, 'Matched'], [1, 'Stretch me']]} onPick={(stretch) => setSettings({ stretch })} />
+    </section>
+    <section class="panel"><h2>How the coach talks</h2>
+      <Choice label="Speak up" value={t.voice} options={[['every', 'After every move'], ['mistakes', 'Only on mistakes'], ['quiet', 'After the game']]} onPick={(voice) => setSettings({ voice })} />
+      <Choice label="When I make a mistake" value={t.style} options={[['show', 'Show me right away'], ['find', 'Let me find the fix first']]} onPick={(style) => setSettings({ style })} />
+      <Choice label="Explanations" value={t.detail} options={[['short', 'One line'], ['full', 'Full reasons']]} onPick={(detail) => setSettings({ detail })} />
+      <Choice label="Warn me before I drop a piece" help="A training wheel. Turn it off once you catch these yourself." value={t.guard} options={yes} onPick={(guard) => setSettings({ guard })} />
+      <Choice label="Show what they are threatening" value={t.threats} options={yes} onPick={(threats) => setSettings({ threats })} />
+      <Choice label="Highlight my loose pieces" value={t.loose} options={yes} onPick={(loose) => setSettings({ loose })} />
+      <Choice label="Winning chance bar" value={t.evalBar} options={yes} onPick={(evalBar) => setSettings({ evalBar })} />
+    </section>
+    <section class="panel"><h2>My openings</h2><div class="chips">{OPENINGS.map((o) => <button key={o.id} aria-pressed={t.repertoire.includes(o.id)} onClick={() => setSettings({ repertoire: t.repertoire.includes(o.id) ? t.repertoire.filter((x) => x !== o.id) : [...t.repertoire, o.id] })}>{o.name}</button>)}</div></section>
+    <Table board={<Board fen="r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4" side="w" last={{ from: 'g8', to: 'f6' }} />}><Panel><h2>Look and sound</h2>
+      <Choice label="Colors" value={t.palette} options={Object.entries(PALETTES).map(([k, p]) => [k, p.name] as [string, string])} onPick={(palette) => setSettings({ palette })} />
+      <Choice label="View" value={t.flat} options={[[false, '2.5D'], [true, 'Flat, like most chess apps']]} onPick={(flat) => setSettings({ flat })} />
+      {!t.flat && <label class="slide" for="tilt">Tilt<input id="tilt" type="range" min="40" max="75" value={t.tilt} onInput={(e) => setSettings({ tilt: Number(e.currentTarget.value) })} /></label>}
+      <Choice label="Pixel size" value={t.pixel} options={[[1, 'Fine'], [1.25, 'Medium'], [2.5, 'Chunky']]} onPick={(pixel) => setSettings({ pixel })} />
+      <Choice label="Blast effects" value={t.effects} options={[[0, 'None'], [1, 'Small'], [2, 'Full blast']]} onPick={(effects) => setSettings({ effects })} />
+      <Choice label="Show where pieces can go" value={t.dots} options={yes} onPick={(dots) => setSettings({ dots })} />
+      <Choice label="Coordinates" value={t.coords} options={yes} onPick={(coords) => setSettings({ coords })} />
+      <Choice label="Sound" value={t.sound} options={yes} onPick={(sound) => setSettings({ sound })} /></Panel></Table>
+    <section class="panel"><h2>Your data</h2><p>Progress is saved in this browser. Copy a backup to move it to another device.</p><div class="row"><Btn onClick={copy}>Copy backup</Btn><Btn onClick={load} disabled={!io.trim()}>Load the text below</Btn><Btn kind={wipe ? 'danger' : ''} onClick={() => { if (wipe) { replaceState(defaults()); setWipe(false); setNote('Everything was reset.') } else setWipe(true) }}>{wipe ? 'Tap again to erase everything' : 'Start over'}</Btn></div>
+      <label for="backup">Backup text</label><textarea id="backup" rows={3} value={io} onInput={(e) => setIo(e.currentTarget.value)} />{note && <p role="status">{note}</p>}</section>
+  </Screen>
+}

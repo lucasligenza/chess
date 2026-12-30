@@ -1,0 +1,54 @@
+import type { ComponentChildren } from 'preact'
+import { useEffect, useState } from 'preact/hooks'
+import { engineStatus, onEngine, warmUp } from '../core/engine'
+import type { Explanation } from '../core/explain'
+import { getState, update, type Card } from '../core/store'
+import { fmtEval, winPct, type Verdict } from '../core/evalmath'
+
+export const go = (r: string) => { location.hash = r.replaceAll('/', '--') }
+
+export function Screen({ title, sub, children, wide }: { title: string; sub?: string; children: ComponentChildren; wide?: boolean }) {
+  return <main class={wide ? 'screen wide' : 'screen'}><header><h1>{title}</h1>{sub && <p>{sub}</p>}</header>{children}</main>
+}
+/** Board on one side, coach on the other. Stacks on a phone. */
+export const Table = ({ board, children }: { board: ComponentChildren; children: ComponentChildren }) => <div class="table"><div class="left">{board}</div><div class="right">{children}</div></div>
+export const Panel = ({ children, tone }: { children: ComponentChildren; tone?: string }) => <section class={'panel ' + (tone ?? '')}>{children}</section>
+export const Btn = ({ children, onClick, kind = '', disabled }: { children: ComponentChildren; onClick: () => void; kind?: string; disabled?: boolean }) => <button class={'btn ' + kind} onClick={onClick} disabled={disabled}>{children}</button>
+
+export function Choice<T extends string | number | boolean>({ label, help, value, options, onPick }: { label: string; help?: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return <fieldset class="choice"><legend>{label}</legend>{help && <p>{help}</p>}<div class="seg">{options.map(([v, l]) => <button key={String(v)} type="button" aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div></fieldset>
+}
+
+export function EngineNote() {
+  const [, tick] = useState(0)
+  useEffect(() => { const off = onEngine(() => tick((n) => n + 1)); warmUp(); return off }, [])
+  const s = engineStatus()
+  if (s.state === 'ready') return null
+  if (s.state === 'failed') return <div class="notice" role="alert"><p>The chess engine did not start: {s.why}. CPU games and explanations need it.</p><Btn onClick={() => { warmUp(); tick((n) => n + 1) }}>Try again</Btn></div>
+  return <div class="notice"><p>Waking up the engine</p><div class="bar"><i style={{ width: `${Math.round((100 * s.done) / s.total)}%` }} /></div></div>
+}
+
+export const VERDICT: Record<Verdict, string> = { book: 'Book', best: 'Best', great: 'Great', good: 'Good', inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }
+
+export function Explain({ ex, san, onLine, hideBetter }: { ex: Explanation; san: string; onLine?: (pv: string[], from: 'before' | 'after') => void; hideBetter?: boolean }) {
+  const full = getState().settings.detail === 'full'
+  return <div class="explain">
+    <p class="tag"><b class={'v ' + ex.verdict}>{VERDICT[ex.verdict]}</b><span>You played {san}</span></p>
+    <h2>{ex.headline}</h2>
+    {(full ? ex.why : ex.why.slice(0, 1)).map((w) => <p key={w}>{w}</p>)}
+    {!hideBetter && ex.better && <div class="better"><p><b>{ex.verdict === 'great' || ex.verdict === 'good' ? 'Slightly better' : 'Better'}: {ex.better.san}</b> {(full ? ex.better.why : ex.better.why.slice(0, 1)).join(' ')}</p></div>}
+    {!hideBetter && onLine && (ex.better || ex.punish) && <div class="row">
+      {ex.better && <Btn kind="small" onClick={() => onLine(ex.better!.pv, 'before')}>Show the better line</Btn>}
+      {ex.punish && <Btn kind="small" onClick={() => onLine(ex.punish!.pv, 'after')}>Show what goes wrong</Btn>}
+    </div>}
+  </div>
+}
+
+export function EvalBar({ cp, side }: { cp: number | null; side: 'w' | 'b' }) {
+  const v = cp === null ? 50 : winPct(cp), mine = side === 'w' ? v : 100 - v
+  return <div class="evalbar" role="img" aria-label={cp === null ? 'Evaluating' : `Evaluation ${fmtEval(cp)} for White`}><i style={{ width: `${mine}%` }} /><span>{cp === null ? '...' : `You ${Math.round(mine)}%`}</span></div>
+}
+
+export function addCard(c: Omit<Card, 'id' | 'box' | 'due'>) {
+  update((s) => s.cards.some((x) => x.fen === c.fen) ? {} : { cards: [{ ...c, id: Math.random().toString(36).slice(2), box: 0, due: Date.now() }, ...s.cards].slice(0, 200) })
+}

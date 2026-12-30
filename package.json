@@ -1,0 +1,43 @@
+{
+  "name": "pixel-chess-trainer",
+  "version": "0.1.0",
+  "description": "A personal 2.5D pixel chess trainer",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "prepare": "node scripts/copy-engine.mjs",
+    "build:openings": "tsx scripts/build-openings.ts",
+    "build:puzzles": "tsx scripts/mine-puzzles.ts",
+    "calibrate": "tsx scripts/calibrate.ts",
+    "check:content": "tsx scripts/check-content.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasligenza/chess.git"
+  },
+  "license": "GPL-3.0-or-later",
+  "bugs": {
+    "url": "https://github.com/lucasligenza/chess/issues"
+  },
+  "homepage": "https://github.com/lucasligenza/chess#readme",
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource/jersey-10": "^6.0.0",
+    "chess.js": "^1.4.0",
+    "preact": "^11.3.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "stockfish": "^19.0.2",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}

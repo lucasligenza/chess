@@ -1,0 +1,88 @@
+* { box-sizing: border-box; min-width: 0 }
+html { color-scheme: dark; -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 'Figtree Variable', system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3, .btn, nav.top, .big, .stats b { font-family: 'Jersey 10', 'Courier New', monospace; font-weight: 400 }
+h1 { font-size: clamp(38px, 6vw, 54px); line-height: 1.05; margin: 0 }
+h2 { font-size: 28px; line-height: 1.15; margin: 0 }
+h3 { font-size: 23px; margin: 4px 0 0 }
+p { margin: 0; max-width: 66ch }
+button, input, textarea { font: inherit; color: inherit }
+button { cursor: pointer; touch-action: manipulation }
+:focus-visible { outline: 3px solid var(--info); outline-offset: 2px }
+#backdrop { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: -1 }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+nav.top { position: sticky; top: 0; z-index: 5; display: flex; gap: 2px; overflow-x: auto; background: var(--rim); border-bottom: 4px solid var(--hot); padding: 0 max(8px, calc((100vw - 1180px) / 2)); scrollbar-width: none }
+nav.top a { flex: none; color: var(--ink); text-decoration: none; padding: 10px 14px; font-size: 23px; min-height: 48px }
+nav.top a:hover { background: var(--panel2) }
+nav.top a[aria-current] { background: var(--hot); color: var(--bg) }
+
+.screen { max-width: 860px; margin: 0 auto; padding: 24px 16px 56px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) }
+.screen.wide { max-width: 1180px }
+.screen > header { display: grid; gap: 6px }
+.screen > header h1, .screen > header p, .group, .opening { text-shadow: 0 0 4px var(--bg), 0 0 10px var(--bg), 0 0 14px var(--bg) }
+.table { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start }
+.left, .right { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+@media (min-width: 860px) { .table { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) } .left { position: sticky; top: 72px } }
+
+.panel, .notice { background: var(--panel); border: 3px solid var(--line); padding: 16px; display: grid; gap: 12px; justify-items: start; grid-template-columns: minmax(0, 1fr); box-shadow: 6px 6px 0 rgb(0 0 0 / .35) }
+.panel.good { border-color: var(--good) } .panel.warn { border-color: var(--bad) } .panel.hot { border-color: var(--hot) }
+.panel > *, .notice > * { justify-self: stretch }
+.panel > .btn, .notice > .btn { justify-self: start }
+.lead { font-size: 18px }
+.quiet, small, .choice p { color: var(--dim) } small { font-size: 14px }
+.err { color: var(--ink); border-left: 6px solid var(--bad); padding-left: 10px }
+.group { margin-top: 12px }
+
+.btn { min-height: 46px; padding: 6px 16px; font-size: 23px; border: 3px solid var(--line); background: var(--panel2); box-shadow: 0 4px 0 rgb(0 0 0 / .45) }
+.btn:hover:not(:disabled) { border-color: var(--hot) } .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 rgb(0 0 0 / .45) }
+.btn:disabled { opacity: .45; cursor: default }
+.btn.primary { background: var(--hot); border-color: var(--hot); color: var(--bg) } .btn.primary:hover:not(:disabled) { border-color: var(--ink) }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--bg) }
+.btn.small { font-size: 20px; min-height: 44px; padding: 6px 12px }
+.row, .chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chips button, .seg button { min-height: 44px; padding: 6px 14px; border: 3px solid var(--line); background: var(--panel) }
+.chips button:hover, .seg button:hover { border-color: var(--hot) }
+.chips [aria-pressed=true], .seg [aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 650 }
+.seg { display: flex; flex-wrap: wrap; gap: 6px }
+.choice { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) } .choice legend { font-weight: 700; padding: 0 0 4px }
+input:not([type=range]), textarea { width: 100%; background: var(--bg); border: 3px solid var(--line); padding: 10px; min-height: 46px }
+label { font-weight: 650 } .slide { display: grid; gap: 4px } input[type=range] { width: 100%; height: 44px; accent-color: var(--hot) }
+details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center } details { display: grid; gap: 6px }
+
+.board { position: relative; width: 100%; max-width: min(760px, max(340px, calc((100dvh - 190px) * 1.18))); margin-inline: auto }
+.board canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; cursor: pointer }
+.board .notice { position: absolute; inset: auto 16px 40% }
+.promo { position: absolute; inset: 0; display: flex; flex-wrap: wrap; gap: 8px; place-content: center; align-items: center; background: rgb(0 0 0 / .6) }
+.promo button { min-width: 68px; min-height: 68px; background: var(--panel2); border: 3px solid var(--hot); display: grid; place-items: center }
+.icon { image-rendering: pixelated; display: block }
+
+.bar { height: 12px; background: var(--bg); border: 2px solid var(--line); width: 100% } .bar i { display: block; height: 100%; background: var(--hot) }
+.evalbar { position: relative; height: 28px; background: var(--black); border: 3px solid var(--line) } .evalbar i { position: absolute; inset: 0 auto 0 0; background: var(--good); transition: width .4s steps(8) }
+.evalbar span { position: absolute; left: 8px; top: 0; font-size: 14px; line-height: 22px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000 }
+.moves { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; background: var(--panel); border: 3px solid var(--line) }
+.moves div { display: flex; overflow-x: auto; scrollbar-width: none } .moves button { flex: none; min-height: 44px; min-width: 40px; background: none; border: 0; padding: 4px 8px; white-space: nowrap }
+.moves [aria-current=true] { background: var(--ink); color: var(--bg) } .moves .blunder { box-shadow: inset 0 -5px var(--bad) } .moves .mistake { box-shadow: inset 0 -5px var(--hot) } .moves .inaccuracy { box-shadow: inset 0 -5px var(--info) }
+
+.explain { display: grid; gap: 10px } .tag { display: flex; gap: 8px; align-items: center; color: var(--dim) }
+.v { background: var(--good); color: #14100c; padding: 2px 8px } .v.inaccuracy { background: var(--info) } .v.mistake { background: var(--hot) } .v.blunder { background: var(--bad) } .v.book { background: var(--light) }
+.better { background: var(--panel2); padding: 12px } .threat b { color: var(--info) } .opening { color: var(--ink) }
+
+.bots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px }
+.bots button { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; text-align: start; padding: 12px; background: var(--panel); border: 3px solid var(--line) }
+.bots button:hover { border-color: var(--hot) } .bots [aria-checked=true] { border-color: var(--hot); background: var(--panel2) }
+.bots b { font: 400 24px 'Jersey 10', monospace } .bots i { font-style: normal; color: var(--dim) } .bots small { display: block } .bots em, em.done { font-style: normal; background: var(--good); color: #14100c; padding: 1px 7px; font-size: 13px; margin-left: 6px }
+
+.lines { display: grid } .lines > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-top: 2px solid var(--line) } .lines span { flex: 1 1 200px } .lines small { display: block }
+.plan { margin: 0; padding-left: 20px; display: grid; gap: 4px } .plan li::marker { content: '\25A0  '; color: var(--hot); font-size: 11px }
+.rules dl { margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)) } dt { font-weight: 700 } dd { margin: 0; color: var(--dim) }
+.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px } .tasks button { width: 100%; display: flex; gap: 12px; justify-content: space-between; align-items: center; text-align: start; background: none; border: 0; padding: 4px 0; min-height: 44px }
+.tasks b { font-size: 18px } .tasks button:hover b { color: var(--hot) } .tasks small { display: block } .tasks em { font: 400 24px 'Jersey 10', monospace } .tasks .done em { color: var(--good) } .tasks .done i { background: var(--good) }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px } .stats div { background: var(--panel2); border: 3px solid var(--line); padding: 10px 12px } .stats b { display: block; font-size: 38px; line-height: 1.1 } .stats span { font-size: 14px; color: var(--dim) }
+.big { font-size: 48px; line-height: 1 } .big small { font: 16px 'Figtree Variable', sans-serif }
+.meter { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; gap: 12px; align-items: center }
+.graph { margin: 0; background: var(--panel); border: 3px solid var(--line) } .graph svg { display: block; width: 100%; height: 96px; cursor: pointer } .graph polygon { fill: var(--hot); opacity: .28 } .graph polyline { fill: none; stroke: var(--hot); stroke-width: 3; vector-effect: non-scaling-stroke } .graph line { stroke: var(--line); stroke-width: 2; vector-effect: non-scaling-stroke } .graph .now { stroke: var(--ink) } .graph figcaption { font-size: 14px; color: var(--dim); padding: 4px 10px }
+.trend { width: 100%; overflow: hidden } .trend line { stroke: var(--line) } .trend text { fill: var(--dim); font-size: 13px } .trend polyline { fill: none; stroke-width: 3; stroke-linejoin: bevel } .trend .r { stroke: var(--hot) } .trend .p { stroke: var(--info) } .trend .lr { fill: var(--hot); font-weight: 700 } .trend .lp { fill: var(--info); font-weight: 700 }
+.cal { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; max-width: 480px } .cal i { aspect-ratio: 1; background: var(--bg) } .cal [data-n='1'] { background: color-mix(in srgb, var(--hot) 40%, var(--bg)) } .cal [data-n='2'] { background: color-mix(in srgb, var(--hot) 70%, var(--bg)) } .cal [data-n='3'] { background: var(--hot) }
+@media (max-width: 600px) { .lines span { flex-basis: 100% } .screen { padding: 16px 12px 48px } .screen > header p { font-size: 15px } nav.top a { padding: 12px 11px } .table { gap: 12px } .panel { padding: 14px } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
