@@ -1,9 +1,11 @@
 # Pixel Chess Trainer
 
-A personal chess trainer with a 2.5D pixel board. Captured pieces burst into their own voxels, and every move you play gets explained in plain words.
+A personal chess trainer with a pixel board. Captured pieces burst into their own pixels, and every move you play gets explained in plain words.
 
 ## What it does
 
+- **The path**: 32 short stages in six chapters, from not losing pieces to playing a full plan. Each stage teaches one idea, practices it, tests it, and then looks for it in your own games. Three stars per stage: learned, used in a game, and still there after a break.
+- **One button a day**: a short warm-up, the next step on the path, and one game with a single habit to work on. The coach judges the habit, not the result.
 - **Level check**: ten quick puzzles find your starting point. After that every puzzle and game adjusts it, and a run of solves or misses shifts the difficulty on the spot.
 - **Play** eleven rivals, plus one that always matches your level. Most of them use Maia-3, a model trained on human games, so they make the moves and the mistakes people at that rating really make. The game fills the screen with no scrolling, on a phone too. After each move the coach tells you what it did, what it missed, and what you could have played.
 - **Board helpers** mark pieces in danger, pieces you can win, risky squares and the grade of your last move. Each one switches off when you no longer need it.
@@ -13,10 +15,9 @@ A personal chess trainer with a 2.5D pixel board. Captured pieces burst into the
 - **Openings** taught with the reason for each move, then repeated from memory on a spaced schedule.
 - **Middlegame and endgame** lessons, with positions to play out against the engine.
 - **Review** of your games, or any PGN you paste in.
-- **Ranks, goals and unlocks**: extra looks, blast colors and rivals open as you improve. Training itself is never locked.
+- **Unlocks**: extra looks, blast colors and rivals open along the path. The practice page follows the path order too, and "Show everything" opens all of it at any time.
 - **Then and now** compares your recent games with your earlier ones.
-- **Skill map** showing what is new, solid, mastered or fading.
-- **Tune** decides how you train: topics, session length, how much the coach says, whether it shows the fix or lets you find it, difficulty, and the look of the board.
+- **Settings**: session length, how much the coach says, whether it shows the fix or lets you find it, and the look of the board, in 2D or 2.5D.
 
 Everything runs in the browser. Progress is saved in the browser after every move, including a game in progress. When it runs as a Claude artifact it also keeps a copy in your account, and `src/core/save.ts` joins the copies so neither can wipe the other.
 
@@ -24,10 +25,10 @@ Everything runs in the browser. Progress is saved in the browser after every mov
 
 | Method | How it shows up here |
 | --- | --- |
-| Practice with feedback beats only playing. In [a 2026 study of 44,213 players](https://doi.org/10.1177/09567976261452568), practice activities gave about 3.6 times the rating gain per hour of games. The study is observational. | The daily plan mixes puzzles, a lesson and one coached game |
+| Practice with feedback beats only playing. In [a 2026 study of 44,213 players](https://doi.org/10.1177/09567976261452568), practice activities gave about 3.6 times the rating gain per hour of games. The study is observational. | Each day mixes review, one new step and one coached game |
 | Spacing and self-testing had the largest effects in [a meta-analysis of ten learning techniques](https://doi.org/10.3389/feduc.2021.581216) | [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) schedules openings, lessons and misses, and openings are replayed from memory |
 | Explaining the idea to yourself | "Why did it work?" after each puzzle |
-| Mixing problem types | Mixed puzzles are the default and never name the theme |
+| Mixing problem types | Earlier ideas return unnamed inside each practice set |
 | Keeping it hard, not hopeless. [Theory for simple learners](https://doi.org/10.1038/s41467-019-12552-4) puts the best success rate near 85%, a rough guide for people | Puzzle difficulty aims for 80%, adjustable |
 
 ## Run it
@@ -45,9 +46,9 @@ Installing also downloads the Maia-3 model (11 MB). Without it the human-style r
 
 | Folder | What is there |
 | --- | --- |
-| `src/board` | three.js board, voxel pieces, capture effects, dithered backdrop |
-| `src/core` | Stockfish and Maia clients, rivals, tactics detection, explanations, training plan, storage |
-| `src/data` | openings, lessons, puzzles |
+| `src/board` | three.js board, pixel and voxel pieces, capture effects, dithered backdrop |
+| `src/core` | Stockfish and Maia clients, rivals, tactics detection, explanations, the path, storage |
+| `src/data` | the path, openings, lessons, puzzles |
 | `src/ui` | screens |
 | `scripts` | content checks, puzzle import, rival calibration |
 

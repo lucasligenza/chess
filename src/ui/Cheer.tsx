@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'preact/hooks'
 import { backdrop } from '../board/backdrop'
 import { Icon } from '../board/Board'
-import { rankName, rankPiece, reached, rewardOf, stepOf, unlockName } from '../core/rewards'
+import { reached } from '../core/rewards'
 import { sfx } from '../core/sound'
-import { update, useStore } from '../core/store'
+import { update, useStore, type State } from '../core/store'
 
-/** Notices new ranks and goals wherever you are, and celebrates them one at a time. */
+/** Celebrates what the path hands out, one at a time. Older goals are still noted, quietly, so what they open stays open. */
 export function Cheer() {
-  const s = useStore(), [queue, setQueue] = useState<{ key: string; big: string; small: string; piece?: ReturnType<typeof rankPiece> }[]>([])
+  const s = useStore(), [queue, setQueue] = useState<NonNullable<State['path']>['news']>([]), news = s.path?.news ?? []
   useEffect(() => {
     if (!s.started) return
-    const fresh = reached(s).filter((g) => !s.earned[g.id]), n = stepOf(s), up = s.rank !== undefined && n > s.rank
-    if (!fresh.length && s.rank !== undefined && !up) return
-    update((st) => ({ earned: { ...Object.fromEntries(fresh.map((g) => [g.id, Date.now()])), ...st.earned }, rank: Math.max(st.rank ?? 0, n) }))
-    setQueue((q) => [...q, ...(up ? [{ key: 'rank' + n, big: rankName(n), small: 'You ranked up', piece: rankPiece(n) }] : []), ...[...fresh].sort((a, b) => Number(!!rewardOf(b.id)) - Number(!!rewardOf(a.id))).slice(0, 3).map((g) => ({ key: g.id, big: rewardOf(g.id) ? unlockName(rewardOf(g.id)!) : g.label, small: rewardOf(g.id) ? `${g.label}. Unlocked` : 'Goal reached' }))])
+    const fresh = reached(s).filter((g) => !s.earned[g.id])
+    if (fresh.length) update((st) => ({ earned: { ...Object.fromEntries(fresh.map((g) => [g.id, Date.now()])), ...st.earned } }))
+    if (news.length) { setQueue((q) => [...q, ...news]); update((st) => ({ path: st.path && { ...st.path, news: [] } })) }
   }, [s])
   const c = queue[0]
   useEffect(() => {

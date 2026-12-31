@@ -5,7 +5,8 @@ import { explainMove, guardWarning, openingHabits } from '../src/core/explain'
 import { parseInfo, type Line } from '../src/core/uci'
 import { classify, winPct } from '../src/core/evalmath'
 import { echo, expected, newRating, pickMove, BOTS } from '../src/core/bots'
-import { buildSession } from '../src/core/session'
+import { advance, currentStage, finishKeep, finishTest, judgeFocus, nextBlock, pathOpens, place, planDay, prog, scoreGame, STAGES, stageById, stepsOf } from '../src/core/path'
+import { ENDGAMES, MIDDLEGAME } from '../src/data/lessons'
 import { ofSrs, practiced } from '../src/core/mastery'
 import { encode, slot } from '../src/core/human'
 import { join, merge, split } from '../src/core/save'
@@ -77,16 +78,6 @@ describe('engine text and scoring', () => {
 
 describe('training plan', () => {
   const now = new Date(2026, 5, 10, 12).getTime()
-  it('respects topics that are switched off', () => {
-    const s = defaults(); s.settings.focus = { play: 0, tactics: 3, vision: 0, openings: 0, middlegame: 0, endgame: 1 }
-    expect(buildSession(s, now).map((t) => t.focus).sort()).toEqual(['endgame', 'tactics'])
-  })
-  it('leans toward recent mistakes and opens with tactics, then due reviews', () => {
-    const s = defaults(); s.skills = Array.from({ length: 6 }, () => ({ at: now, skill: 'hanging' as const }))
-    s.cards = [{ id: 'a', fen: '', answer: '', note: '', skill: 'hanging', due: now - 1, from: '' }]
-    const t = buildSession(s, now)
-    expect(t.slice(0, 2).map((x) => x.focus)).toEqual(['tactics', 'review']); expect(t.find((x) => x.focus === 'vision')?.detail).toContain('Extra time')
-  })
   it('spaces reviews out and resets on a miss', () => {
     const a = srsNext(undefined, true, now), b = srsNext(a, true, a.due)
     expect(b.due - a.due).toBeGreaterThan(a.due - now); expect(srsNext(b, false, b.due).due - b.due).toBe(6e5)
@@ -180,5 +171,84 @@ describe('openings', () => {
   for (const o of OPENINGS) for (const l of o.lines) it(l.id, () => {
     const c = new Chess(); for (const m of l.moves) c.move(m.split('|')[0])
     expect(c.history().length % 2).toBe(o.side === 'w' ? 1 : 0)
+  })
+})
+
+describe('the path', () => {
+  const now = new Date(2026, 5, 10, 12).getTime(), day = 864e5
+  const ready = (o: Partial<State> = {}): State => { const s = { ...defaults(), started: true, checked: now, ...o } as State; return { ...s, path: place(s, now) } }
+  const ply = (mine: boolean, skill?: string, verdict = skill ? 'blunder' : 'good', san = 'a3') => ({ fen: '', uci: 'a2a3', san, mine, ...(mine ? { ex: { verdict, skill, headline: 'It left a piece loose', why: [], loss: 0 } } : {}) }) as unknown as State['games'][number]['plies'][number]
+  const game = (bad: string[], o: Partial<State['games'][number]> = {}) => ({ id: 'g', at: now, bot: 'pebble', side: 'w', result: 0, rated: true, opening: '', accuracy: 50, focus: 'safe', plies: Array.from({ length: 28 }, (_, i) => ply(i % 2 === 0, bad[i / 2])), ...o }) as State['games'][number]
+  const first = STAGES[0]
+
+  it('only points at things that exist', async () => {
+    const puzzles = await loadPuzzles(), lines = OPENINGS.flatMap((o) => o.lines.map((l) => l.id)), lessons = [...ENDGAMES, ...MIDDLEGAME], rivals = [...BOTS.map((b) => b.id), 'magpie', 'banshee', 'gargoyle']
+    expect(STAGES).toHaveLength(32); expect(new Set(STAGES.map((x) => x.id)).size).toBe(32)
+    for (const x of STAGES) {
+      for (const t of [...x.practice, x.test]) {
+        if (t.kind === 'puzzles') expect(puzzles.filter((p) => t.themes!.includes(p.theme) && p.rating >= t.min! && p.rating <= t.max!).length, x.id).toBeGreaterThan(t.count!)
+        if (t.kind === 'line') expect(lines).toContain(t.id)
+        if (t.kind === 'lesson') expect(lessons.some((l) => l.id === t.id), t.id).toBe(true)
+        if (t.kind === 'playout') expect(lessons.find((l) => l.id === t.lesson)!.steps[t.step!].kind).toBe('play')
+        if (t.kind === 'game') expect(rivals).toContain(t.bot)
+      }
+      if (x.keep.line) expect(lines).toContain(x.keep.line)
+      for (const m of x.mix) expect(stageById(m)!.n, x.id).toBeLessThan(x.n)
+    }
+    expect(UNLOCKS.every((u) => u.id === 'rainbow' || STAGES.some((x) => x.unlock === u.id || x.chapter.unlock === u.id))).toBe(true)
+  })
+  it('places what earlier training proves and never lowers anything', () => {
+    const s = ready({ puzzle: 640, themes: { free: { seen: 10, right: 9, recent: '1111011111' } } })
+    expect(prog(s, 'take-free')).toMatchObject({ stars: 1, placed: true }); expect(currentStage(s)).toBe(first)
+    const t = { ...s, path: { ...s.path!, stages: { ...s.path!.stages, 'take-free': { step: 2, stars: 3 as const, fails: 0 } } } }
+    expect(place(t, now).stages['take-free'].stars).toBe(3); expect(Object.keys(ready().path!.stages)).toHaveLength(0)
+  })
+  it('gives the first star for a pass and moves on after three misses', () => {
+    let p = ready().path!
+    expect(finishTest(p, first, true, 5, 5, now).stages[first.id].stars).toBe(1)
+    for (let i = 0; i < 3; i++) p = finishTest(p, first, false, 1, 5, now)
+    expect(p.stages[first.id]).toMatchObject({ stars: 0, later: true }); expect(currentStage({ ...ready(), path: p })).toBe(STAGES[1])
+  })
+  it('gives the last star only after a real break, and a miss takes nothing away', () => {
+    let p = finishTest(ready().path!, first, true, 5, 5, now)
+    p = finishKeep(p, first, true, now + day); expect(p.stages[first.id]).toMatchObject({ stars: 1, keep: { gap: 1 } })
+    const q = finishKeep(p, first, false, now + 4 * day); expect(q.stages[first.id].stars).toBe(1)
+    p = finishKeep(p, first, true, now + 4 * day); expect(p.stages[first.id].stars).toBe(2)
+  })
+  it('judges the habit, not the result', () => {
+    expect(judgeFocus(game([]))).toMatchObject({ hit: true, perfect: true })
+    expect(judgeFocus(game(['', 'hanging']))).toMatchObject({ hit: true, perfect: false })
+    expect(judgeFocus(game(['', 'hanging', '', 'hanging']))).toMatchObject({ hit: false, ply: 2 })
+    expect(judgeFocus(game([], { plies: game([]).plies.slice(0, 10) }))).toBeNull()
+    expect(judgeFocus(game([], { focus: 'opening' }))!.hit).toBe(false)
+  })
+  it('counts a game once, and not as a pass when help was used', () => {
+    const s = ready(), x = stageById('no-gifts')!, at = { ...s, path: { ...s.path!, day: planDay(s, now), stages: { ...Object.fromEntries(STAGES.slice(0, 4).map((y) => [y.id, { step: 1, stars: 1 as const, fails: 0 }])), [x.id]: { step: stepsOf(x).length - 1, stars: 0 as const, fails: 0 } } } }
+    const won = { ...at, games: [game([], { stage: x.id })] }, done = { ...won, ...scoreGame(won, 'g', now) }
+    expect(prog(done, x.id).stars).toBe(1); expect(done.path!.news.some((n) => n.key === 'chapter-keep')).toBe(true); expect(pathOpens(done, 'magpie')).toBe(true); expect(scoreGame(done, 'g', now)).toEqual({})
+    const helped = { ...at, games: [game([], { stage: x.id, helped: true })] }; expect(prog({ ...helped, ...scoreGame(helped, 'g', now) }, x.id).stars).toBe(0)
+  })
+  it('always has a next step, and a day comes to an end', () => {
+    for (const minutes of [10, 20, 30, 45]) {
+      let s = ready(); s = { ...s, settings: { ...s.settings, minutes } }; s.path = { ...s.path!, day: planDay(s, now) }
+      expect(nextBlock({ ...s, checked: undefined })).toBe('check')
+      let n = 0; const saw: string[] = []
+      while (nextBlock(s) !== 'done' && n++ < 40) {
+        const b = nextBlock(s), x = currentStage(s)!; saw.push(b)
+        if (b === 'play') s = { ...s, path: { ...s.path!, day: { ...s.path!.day!, game: 2 } } }
+        else { const l = stepsOf(x); s = { ...s, path: prog(s, x.id).step < l.length - 1 ? advance(s.path!, x) : finishTest(s.path!, x, true, 1, 1, now) } }
+      }
+      expect(n).toBeLessThan(40); expect(saw[0]).toBe('learn'); if (minutes >= 20) expect(s.path!.day!.game).toBe(2)
+    }
+  })
+  it('keeps the higher stars when two devices meet, whichever is newer', () => {
+    const a = ready(), b = ready(); a.updated = 1; b.updated = 2
+    a.path = { ...a.path!, stages: { x: { step: 2, stars: 2, fails: 1, keep: { due: 50, gap: 1 } }, y: { step: 1, stars: 0, fails: 0 } } }
+    b.path = { ...b.path!, stages: { x: { step: 1, stars: 0, fails: 2, later: true }, z: { step: 3, stars: 1, fails: 0 } } }
+    for (const m of [merge(a, b), merge(b, a)]) { expect(m.path!.stages.x).toMatchObject({ stars: 2, fails: 2, later: false, keep: { due: 50 } }); expect(Object.keys(m.path!.stages).sort()).toEqual(['x', 'y', 'z']) }
+    expect(merge({ ...a, path: undefined }, { ...b, updated: 0 }).path!.stages.z.stars).toBe(1)
+  })
+  it('switches old saves to the 2D board once, and respects a later choice', () => {
+    expect(hydrate({ settings: { flat: false } }).settings.flat).toBe(true); expect(hydrate({ settings: { flat: false, view: 2 } }).settings.flat).toBe(false)
   })
 })

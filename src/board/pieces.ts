@@ -170,16 +170,24 @@ export const ICONS: Record<PieceSymbol, string[]> = {
   k: ['       XX', '     XXXXXX', '     XXXXXX', '       XX', '   XXX XX XXX', '  XXXXXXXXXXXX', '  XXXXXXXXXXXX', '  XXXXXXXXXXXX', '   XXXXXXXXXX', '    XXXXXXXX', '     XXXXXX', '    XXXXXXXX', '   XXXXXXXXXX', '  XXXXXXXXXXXX', '  XXXXXXXXXXXX', ''],
 }
 
-export function iconCanvas(t: PieceSymbol, fill: string, edge: string): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = c.height = 18
-  const g = c.getContext('2d')!
-  const on = (x: number, y: number) => ICONS[t][y]?.[x] === 'X'
+/** Rows that carry the trim color: the collar and base ring of each piece, and the tips of the crowns. */
+const TRIM: Record<PieceSymbol, number[]> = { p: [8, 13], r: [4, 12], n: [12], b: [1, 9, 13], q: [1, 2, 9, 13], k: [0, 1, 2, 3, 9, 13] }
+const hex = (c: THREE.Color) => '#' + c.getHexString(THREE.LinearSRGBColorSpace)
+/** The same silhouettes with light from the left, a shaded right side and a dark outline, for the 2D board. */
+export function spriteCells(t: PieceSymbol, c: Color, pal: Palette): [number, number, string][] {
+  const [body, , trim] = pieceColors(pal, c), on = (x: number, y: number) => ICONS[t][y]?.[x] === 'X', out: [number, number, string][] = []
+  const mix = (a: THREE.Color, to: string, k: number) => hex(a.clone().lerp(new THREE.Color(to), k))
+  const lite = c === 'w' ? mix(body, '#ffffff', 0.6) : mix(body, pal.hot, 0.34), dark = mix(body, '#000000', c === 'w' ? 0.24 : 0.35), base = c === 'w' ? hex(body) : mix(body, '#ffffff', 0.08)
+  const edge = c === 'w' ? '#2a1418' : mix(body, '#ffffff', 0.72)
   for (let y = -1; y < 17; y++) for (let x = -1; x < 17; x++) {
-    if (on(x, y)) g.fillStyle = fill
-    else if (on(x + 1, y) || on(x - 1, y) || on(x, y + 1) || on(x, y - 1)) g.fillStyle = edge
-    else continue
-    g.fillRect(x + 1, y + 1, 1, 1)
+    if (on(x, y)) out.push([x, y, TRIM[t].includes(y) ? (on(x + 2, y) ? hex(trim) : mix(trim, '#000000', 0.28)) : !on(x - 1, y) || !on(x - 2, y) ? lite : !on(x + 1, y) || !on(x + 2, y) ? dark : base])
+    else if (on(x + 1, y) || on(x - 1, y) || on(x, y + 1) || on(x, y - 1)) out.push([x, y, edge])
   }
-  return c
+  return out
+}
+export function spriteCanvas(t: PieceSymbol, c: Color, pal: Palette) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 18
+  const g = cv.getContext('2d')!
+  for (const [x, y, f] of spriteCells(t, c, pal)) { g.fillStyle = f; g.fillRect(x + 1, y + 1, 1, 1) }
+  return cv
 }

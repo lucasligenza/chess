@@ -1,7 +1,7 @@
 import { SPARKS, sparkColors } from './sparks'
 import * as THREE from 'three'
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
-import { iconCanvas, N, outlineGeometry, pieceColors, pieceGeometry, voxels } from './pieces'
+import { spriteCanvas, spriteCells, N, outlineGeometry, pieceColors, pieceGeometry, voxels } from './pieces'
 import { glyphCanvas, type GlyphKind } from './glyphs'
 import type { Palette } from './palettes'
 
@@ -151,11 +151,11 @@ export class BoardScene {
     if (this.look.flat) {
       let m = this.iconMat.get(k)
       if (!m) {
-        const t = new THREE.CanvasTexture(iconCanvas(type, color === 'w' ? this.pal.white : this.pal.black, color === 'w' ? '#2a1418' : this.pal.white))
+        const t = new THREE.CanvasTexture(spriteCanvas(type, color, this.pal))
         t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false
-        m = new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5 }); this.iconMat.set(k, m)
+        m = new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, depthTest: false, transparent: true }); this.iconMat.set(k, m)
       }
-      mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m)
+      mesh = new THREE.Mesh(new THREE.PlaneGeometry(18 / 16, 18 / 16), m); mesh.renderOrder = 3
       mesh.rotation.set(-Math.PI / 2, 0, this.side === 'w' ? 0 : Math.PI)
     } else {
       let g = this.geo.get(k)
@@ -180,6 +180,8 @@ export class BoardScene {
   private place(p: Piece, s: string) { this.put(p, X(s), 0, Z(s)) }
   private put(p: Piece, x: number, y: number, z: number) {
     p.mesh.position.set(x, y + (this.look.flat ? 0.05 : 0.01), z)
+    // Seen from above, a hop reads as the piece growing toward you.
+    if (this.look.flat) { p.mesh.scale.setScalar(1 + y * 0.45); p.mesh.renderOrder = y > 0.02 ? 6 : 3 }
     p.shadow.position.set(x + 0.06, 0.02, z + (this.side === 'w' ? 0.05 : -0.05))
   }
   private drop(p: Piece) { this.scene.remove(p.mesh, p.shadow); this.pieces = this.pieces.filter((q) => q !== p) }
@@ -228,9 +230,10 @@ export class BoardScene {
   private explode(p: Piece) {
     const lvl = this.look.effects
     if (!lvl) return
-    const all = [...voxels(p.type)], keep = lvl === 2 ? 420 : 150, n = Math.min(keep, all.length)
+    const flat = this.look.flat, turn = this.side === 'w' ? 1 : -1, cells = flat ? spriteCells(p.type, p.color, this.pal) : []
+    const all: [string, number][] = flat ? cells.flatMap(([x, y], i) => [[`${(x - 7.5) * 1.25 * turn},0,${(y - 7.5) * 1.25 * turn}`, i] as [string, number]]) : [...voxels(p.type)], keep = lvl === 2 ? 420 : 150, n = Math.min(keep, all.length)
     const cols = pieceColors(this.pal, p.color), sparks = sparkColors(this.look.sparks, this.pal), share = SPARKS[this.look.sparks ?? '']?.colors ? 0.75 : 0.22
-    const S = (lvl === 2 ? 1.7 : 2) / 16
+    const S = (flat ? 1 : lvl === 2 ? 1.7 : 2) / 16
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(S, S, S), new THREE.MeshBasicMaterial(), n)
     const P = new Float32Array(n * 3), V = new Float32Array(n * 3), c = new THREE.Color()
     for (let i = 0; i < n; i++) {
@@ -238,9 +241,9 @@ export class BoardScene {
       P.set([p.mesh.position.x + x / N, y / N + 0.05, p.mesh.position.z + z / N], i * 3)
       const a = Math.atan2(z + 0.5, x + 0.5) + (Math.random() - 0.5), s = 1.2 + Math.random() * 3.2
       V.set([Math.cos(a) * s, 2 + Math.random() * 5, Math.sin(a) * s], i * 3)
-      mesh.setColorAt(i, Math.random() < share ? c.set(sparks[i % sparks.length]) : cols[slot])
+      mesh.setColorAt(i, Math.random() < share ? c.set(sparks[i % sparks.length]) : flat ? c.set(cells[slot][2]) : cols[slot])
     }
-    mesh.frustumCulled = false
+    mesh.frustumCulled = false; mesh.renderOrder = 8
     this.scene.add(mesh)
     this.bits.push({ mesh, p: P, v: V, n, life: 1.25 })
     this.wave(p.mesh.position.x, p.mesh.position.z, 1)
@@ -348,7 +351,9 @@ export class BoardScene {
     if (!w || !h || (!force && w === this.size.w && h === this.size.h)) return
     this.size = { w, h }
     this.renderer.setPixelRatio(1)
-    this.renderer.setSize(Math.max(80, Math.round(w / this.look.pixel)), Math.max(80, Math.round(h / this.look.pixel)), false)
+    // The 2D board is already pixel art, so it is drawn at full sharpness to keep its pixels even.
+    const px = this.look.flat ? 1 / Math.min(3, globalThis.devicePixelRatio || 1) : this.look.pixel
+    this.renderer.setSize(Math.max(80, Math.round(w / px)), Math.max(80, Math.round(h / px)), false)
     this.angle = this.fitAngle(w, h)
     const el = this.look.flat ? Math.PI / 2 : this.angle
     const s = this.side === 'w' ? 1 : -1

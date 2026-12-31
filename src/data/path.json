@@ -1,0 +1,596 @@
+{
+  "version": 1,
+  "chapters": [
+    { "id": "keep", "n": 1, "piece": "p", "title": "Keep your pieces", "promise": "Stop giving pieces away, and start taking the ones they leave.", "rival": "moss", "focus": "safe", "unlock": "magpie",
+      "stages": [
+        {
+          "id": "see-loose",
+          "title": "Spot the loose piece",
+          "idea": "A piece that nothing protects can be taken for free.",
+          "teach": [
+            "A piece is loose when an enemy piece can take it and nothing can take back.",
+            "Look at the bishop on e6. Your rook can take it and nothing protects it. It is free.",
+            "The knight on d5 is different. A pawn protects it, so taking it is only a swap."
+          ],
+          "say": "Which pieces have no protector?",
+          "show": {"fen": "6k1/pp4pp/2p1b3/3n4/8/2N5/PPP2PPP/4R1K1 w - - 0 1", "arrows": [["e1", "e6"]], "marks": ["e6", "d5"]},
+          "practice": [{"kind": "vision", "drill": "loose", "freeOnly": true, "streak": 3}],
+          "test": {"kind": "vision", "drill": "loose", "freeOnly": true, "streak": 5},
+          "keep": {"themes": ["free"], "min": 400, "max": 700},
+          "mix": [],
+          "focus": "grab",
+          "unlock": "gold"
+        },
+        {
+          "id": "take-free",
+          "title": "Take what is free",
+          "idea": "Every turn, check whether you can take something and keep it.",
+          "teach": [
+            "Each turn, look at every enemy piece and ask two things. Can I take it? Can they take back?",
+            "If they cannot take back, take it. Winning a free piece is the simplest way to win a game.",
+            "If they can take back, compare what each side loses. Pawn 1, knight 3, bishop 3, rook 5, queen 9."
+          ],
+          "say": "Can I take something for free?",
+          "show": {"fen": "6k1/5ppp/8/2b5/8/8/5PPP/2R3K1 w - - 0 1", "arrows": [["c1", "c5"]], "marks": ["c5"]},
+          "practice": [{"kind": "puzzles", "themes": ["free"], "min": 400, "max": 800, "count": 10, "guided": 2}],
+          "test": {"kind": "puzzles", "themes": ["free"], "min": 400, "max": 800, "count": 10, "pass": 8},
+          "keep": {"themes": ["free"], "min": 400, "max": 800},
+          "mix": [],
+          "focus": "grab"
+        },
+        {
+          "id": "safe-landing",
+          "title": "Look before you land",
+          "idea": "Before you let go of a piece, check what can take it on its new square.",
+          "teach": [
+            "Most lost pieces are lost in one move. A piece steps onto a square where it can be taken.",
+            "Here the knight wants to jump to e5. Look first. The pawn on d6 would take it.",
+            "So before you let go, look at the square you are landing on. Which enemy pieces can reach it?"
+          ],
+          "say": "If I am about to let go of a piece, I first ask what can take it there.",
+          "show": {"fen": "6k1/ppp2ppp/3p4/8/4P3/5N2/PPP2PPP/6K1 w - - 0 1", "arrows": [["f3", "e5"], ["d6", "e5"]], "marks": ["e5"]},
+          "practice": [
+            {"kind": "lesson", "id": "safety"},
+            {"kind": "game", "bot": "pebble", "focus": "safe", "guard": true}
+          ],
+          "test": {"kind": "game", "bot": "pebble", "focus": "safe", "guard": false},
+          "keep": {"themes": ["free", "defend"], "min": 400, "max": 800},
+          "mix": ["take-free"],
+          "focus": "safe",
+          "unlock": "midnight"
+        },
+        {
+          "id": "their-threat",
+          "title": "What does their move want?",
+          "idea": "Every move your opponent makes has a reason. Find it before you choose yours.",
+          "teach": [
+            "When your opponent moves, stop. Ask what that piece attacks now that it did not attack before.",
+            "Here the queen just came to g5. It attacks your knight on h4, and nothing protects the knight.",
+            "Deal with the threat first. Move the piece, protect it, or take the attacker."
+          ],
+          "say": "What did their last move attack?",
+          "show": {"fen": "6k1/ppp2ppp/8/6q1/7N/8/PPP2PPP/3R2K1 w - - 0 1", "arrows": [["d8", "g5"], ["g5", "h4"]], "marks": ["h4"]},
+          "practice": [{"kind": "puzzles", "themes": ["defend"], "min": 400, "max": 900, "count": 8, "guided": 2}],
+          "test": {"kind": "puzzles", "themes": ["defend", "free"], "min": 400, "max": 900, "count": 10, "pass": 7},
+          "keep": {"themes": ["defend"], "min": 400, "max": 900},
+          "mix": ["take-free"],
+          "focus": "safe"
+        },
+        {
+          "id": "no-gifts",
+          "title": "A game with no gifts",
+          "idea": "Use both checks on every move of a real game.",
+          "teach": [
+            "Now put it together in a full game. Two questions, every single move.",
+            "When they move: what did that move attack?",
+            "Before you let go: what can take this piece on its new square?"
+          ],
+          "say": "Their move: what does it attack? My move: what can take it?",
+          "show": {"fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "arrows": [["f3", "e5"], ["c6", "e5"]]},
+          "practice": [],
+          "test": {"kind": "game", "bot": "moss", "focus": "safe", "guard": false},
+          "keep": {"themes": ["free", "defend"], "min": 400, "max": 900},
+          "mix": ["take-free", "their-threat"],
+          "focus": "safe"
+        }
+      ] },
+    { "id": "finish", "n": 2, "piece": "n", "title": "Finish the game", "promise": "See checkmate when it is there, and know how to force it.", "rival": "tinder", "focus": "mates", "unlock": "banshee",
+      "stages": [
+        {
+          "id": "mate1",
+          "title": "Checkmate in one",
+          "idea": "Checkmate is a check the king cannot escape.",
+          "teach": [
+            "Checkmate means the king is attacked and has no way out. It cannot step away, nothing can block, and nothing can take the attacker.",
+            "Here the rook slides to d8. The king is stuck behind its own pawns. That is checkmate.",
+            "On every move, look at each check you can give. One of them may end the game."
+          ],
+          "say": "Do I have a check? Is it checkmate?",
+          "show": {"lesson": "cct", "step": 0},
+          "practice": [{"kind": "puzzles", "themes": ["mate1"], "min": 400, "max": 800, "count": 12, "guided": 2}],
+          "test": {"kind": "puzzles", "themes": ["mate1"], "min": 400, "max": 800, "count": 10, "pass": 9},
+          "keep": {"themes": ["mate1"], "min": 400, "max": 900},
+          "mix": ["take-free"],
+          "focus": "mates",
+          "unlock": "arcade"
+        },
+        {
+          "id": "checks-first",
+          "title": "Checks, captures, threats",
+          "idea": "Look at the moves that force a reply before you look at anything else.",
+          "teach": [
+            "Some moves leave your opponent almost no choice. A check must be answered. A capture usually must be answered.",
+            "So look in this order every move: checks, then captures, then threats.",
+            "It takes a few seconds, and it finds most winning moves for you."
+          ],
+          "say": "Checks, captures, threats.",
+          "show": {"lesson": "cct", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "cct"},
+            {"kind": "puzzles", "themes": ["mate1", "free"], "min": 400, "max": 900, "count": 10, "guided": 0}
+          ],
+          "test": {"kind": "puzzles", "themes": ["mate1", "free"], "min": 500, "max": 900, "count": 10, "pass": 8},
+          "keep": {"themes": ["mate1", "free"], "min": 500, "max": 900},
+          "mix": ["their-threat"],
+          "focus": "mates"
+        },
+        {
+          "id": "ladder",
+          "title": "The two-rook ladder",
+          "idea": "Two rooks take turns giving check and walk the king to the edge.",
+          "teach": [
+            "With two rooks you can always force checkmate. One rook guards a row like a fence.",
+            "The other rook gives check on the next row, and the king has to step back.",
+            "Repeat, like climbing a ladder, until the king runs out of board."
+          ],
+          "say": "One rook is the fence, the other gives check.",
+          "show": {"lesson": "ladder", "step": 0},
+          "practice": [{"kind": "lesson", "id": "ladder"}],
+          "test": {"kind": "playout", "lesson": "ladder", "step": 2},
+          "keep": {"themes": ["mate2"], "min": 400, "max": 800},
+          "mix": ["mate1"],
+          "focus": "mates"
+        },
+        {
+          "id": "queen-mate",
+          "title": "Checkmate with the queen",
+          "idea": "The queen shrinks the box, then your king comes to help.",
+          "teach": [
+            "A queen and a king can always checkmate a lone king. Many players reach this and do not know how.",
+            "Use the queen to trap the king in a box and make the box smaller. Then walk your own king over.",
+            "One danger: stalemate. If their king is not in check and has no legal move, the game is a draw. Always leave it one square until you give checkmate."
+          ],
+          "say": "Shrink the box, bring the king, leave one square.",
+          "show": {"lesson": "kq", "step": 0},
+          "practice": [{"kind": "lesson", "id": "kq"}],
+          "test": {"kind": "playout", "lesson": "kq", "step": 2},
+          "keep": {"themes": ["mate1", "mate2"], "min": 400, "max": 800},
+          "mix": ["mate1"],
+          "focus": "mates",
+          "unlock": "ice"
+        },
+        {
+          "id": "mate2",
+          "title": "Checkmate in two",
+          "idea": "Your first move takes away the escape. Your second move is checkmate.",
+          "teach": [
+            "Sometimes there is no checkmate yet, but there is one after a single preparing move.",
+            "Here the first rook goes to a7 and shuts the king on the back row. Whatever the king does, the other rook checkmates on b8.",
+            "Picture your move, then their reply, then your next move. Three steps, in your head, before you touch anything."
+          ],
+          "say": "My move, their reply, my next move.",
+          "show": {"fen": "6k1/8/8/8/8/8/R7/1R4K1 w - - 0 1", "arrows": [["a2", "a7"], ["b1", "b8"]]},
+          "practice": [{"kind": "puzzles", "themes": ["mate2"], "min": 400, "max": 800, "count": 10, "guided": 2}],
+          "test": {"kind": "puzzles", "themes": ["mate2", "mate1"], "min": 400, "max": 900, "count": 10, "pass": 7},
+          "keep": {"themes": ["mate2"], "min": 400, "max": 900},
+          "mix": ["mate1", "take-free"],
+          "focus": "mates"
+        },
+        {
+          "id": "queen-up",
+          "title": "A queen ahead: win it",
+          "idea": "Being far ahead only counts if you finish.",
+          "teach": [
+            "You start this game with an extra queen. Your only job is to turn it into checkmate.",
+            "Keep your pieces protected, trade pieces when you can, and look for checks every move.",
+            "There is no hurry. A safe move that keeps your lead is always good enough."
+          ],
+          "say": "Safe moves first. Then look for checks.",
+          "show": {"fen": "r4rk1/ppp2ppp/8/8/8/8/PPP2PPP/R2Q1RK1 w - - 0 1", "marks": ["d1"]},
+          "practice": [],
+          "test": {"kind": "game", "bot": "moss", "focus": "mates", "guard": false, "fen": "r4rk1/ppp2ppp/8/8/8/8/PPP2PPP/R2Q1RK1 w - - 0 1", "side": "w", "win": true},
+          "keep": {"themes": ["mate1", "mate2"], "min": 500, "max": 900},
+          "mix": ["mate1", "mate2"],
+          "focus": "mates"
+        }
+      ] },
+    { "id": "start", "n": 3, "piece": "b", "title": "Start the game right", "promise": "Reach move ten with your pieces out and your king safe.", "rival": "tinder", "focus": "opening", "unlock": "frost",
+      "stages": [
+        {
+          "id": "three-jobs",
+          "title": "Three jobs in the opening",
+          "idea": "In the first ten moves: a pawn in the center, pieces out, king safe.",
+          "teach": [
+            "You do not need to memorize openings. You need three jobs done by about move ten.",
+            "One: put a pawn in the center. Two: bring out your knights and bishops, each one once. Three: castle, which tucks your king behind pawns.",
+            "Here White has a center pawn, two pieces out and a castled king after four moves. Now you will learn this start step by step, with the reason for each move."
+          ],
+          "say": "Center pawn, pieces out, castle.",
+          "show": {"fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4", "marks": ["e4", "c4", "f3", "g1"]},
+          "practice": [{"kind": "line", "id": "italian-main", "mode": "learn"}],
+          "test": {"kind": "line", "id": "italian-main", "slips": 0},
+          "keep": {"line": "italian-main"},
+          "mix": [],
+          "focus": "opening",
+          "unlock": "meadow"
+        },
+        {
+          "id": "scholar",
+          "title": "Stop the four-move checkmate",
+          "idea": "When the queen comes out early, protect the pawn first, then block her.",
+          "teach": [
+            "Many opponents bring the queen out on move two and aim at the pawn next to your king.",
+            "Here the queen and the bishop both aim at f7. If you ignore it, the queen takes on f7 and it is checkmate.",
+            "The answer is calm. Protect your e5 pawn first with the knight, then block the queen with the g-pawn. After that her early trip only loses time."
+          ],
+          "say": "Queen out early: what is she aiming at?",
+          "show": {"fen": "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3", "arrows": [["h5", "f7"], ["c4", "f7"]], "marks": ["f7"]},
+          "practice": [{"kind": "line", "id": "anti-scholar", "mode": "learn"}],
+          "test": {"kind": "line", "id": "anti-scholar", "slips": 0},
+          "keep": {"line": "anti-scholar"},
+          "mix": ["their-threat"],
+          "focus": "opening"
+        },
+        {
+          "id": "reply-e4",
+          "title": "Your start with Black",
+          "idea": "With Black you do the same three jobs, one move behind.",
+          "teach": [
+            "With the Black pieces you move second, so you also watch what White attacks.",
+            "White's knight attacks your e5 pawn. Your knight comes out and protects it. One move, two jobs.",
+            "Then the bishop comes out, the other knight comes out, and you castle."
+          ],
+          "say": "Center pawn, pieces out, castle.",
+          "show": {"fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "arrows": [["f3", "e5"], ["c6", "e5"]]},
+          "practice": [{"kind": "line", "id": "black-italian", "mode": "learn"}],
+          "test": {"kind": "line", "id": "black-italian", "slips": 0},
+          "keep": {"line": "black-italian"},
+          "mix": ["three-jobs"],
+          "focus": "opening"
+        },
+        {
+          "id": "opening-game",
+          "title": "Ten good first moves",
+          "idea": "Do the three jobs in a real game before you start any attack.",
+          "teach": [
+            "In this game only the first ten moves are judged.",
+            "Get a pawn in the center, bring out both knights and both bishops, and castle.",
+            "Keep the queen at home and do not move the same piece twice unless you have to."
+          ],
+          "say": "If I have not castled yet, I do my three jobs before anything else.",
+          "show": {"fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4", "marks": ["g1", "f1"]},
+          "practice": [],
+          "test": {"kind": "game", "bot": "tinder", "focus": "opening", "guard": false},
+          "keep": {"line": "italian-two"},
+          "mix": ["three-jobs", "scholar", "reply-e4"],
+          "focus": "opening"
+        }
+      ] },
+    { "id": "win", "n": 4, "piece": "r", "title": "Win material", "promise": "Four tricks that win pieces even when nothing is loose.", "rival": "magpie", "focus": "tactics", "unlock": "gargoyle",
+      "stages": [
+        {
+          "id": "fork",
+          "title": "The fork",
+          "idea": "One piece attacks two things at once. They can only save one.",
+          "teach": [
+            "A fork is one move that attacks two pieces at the same time.",
+            "Your opponent gets one move, so only one piece can be saved. You take the other.",
+            "Knights are the best at this. Look for two enemy pieces a knight jump away from the same square."
+          ],
+          "say": "Can one move hit two things?",
+          "show": {"lesson": "fork", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "fork"},
+            {"kind": "puzzles", "themes": ["fork"], "min": 400, "max": 900, "count": 10, "guided": 2}
+          ],
+          "test": {"kind": "puzzles", "themes": ["fork"], "min": 500, "max": 1000, "count": 10, "pass": 8},
+          "keep": {"themes": ["fork"], "min": 500, "max": 1000},
+          "mix": ["take-free", "mate1"],
+          "focus": "tactics"
+        },
+        {
+          "id": "pin",
+          "title": "The pin",
+          "idea": "A piece that cannot move without losing the piece behind it is stuck.",
+          "teach": [
+            "A pin is when you attack a piece that has something more valuable standing behind it on the same line.",
+            "If the pinned piece moves, you take what is behind it. So it has to stay.",
+            "A piece that cannot move is a target. Attack it again, best of all with a pawn."
+          ],
+          "say": "What is standing behind that piece?",
+          "show": {"lesson": "pin", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "pin"},
+            {"kind": "puzzles", "themes": ["pin"], "min": 500, "max": 1000, "count": 10, "guided": 2}
+          ],
+          "test": {"kind": "puzzles", "themes": ["pin"], "min": 500, "max": 1000, "count": 10, "pass": 7},
+          "keep": {"themes": ["pin"], "min": 500, "max": 1000},
+          "mix": ["fork", "take-free"],
+          "focus": "tactics"
+        },
+        {
+          "id": "skewer",
+          "title": "The skewer",
+          "idea": "Attack the valuable piece in front. When it moves, take the one behind.",
+          "teach": [
+            "A skewer is a pin turned around. The more valuable piece stands in front.",
+            "Here the rook gives check along the line. The king must step aside, and the queen behind it falls.",
+            "Whenever two enemy pieces stand on the same line, ask if a rook, bishop or queen can attack along it."
+          ],
+          "say": "Two pieces on one line: can I attack along it?",
+          "show": {"fen": "3q4/8/8/3k4/8/8/6PP/R5K1 w - - 0 1", "arrows": [["a1", "d1"], ["d1", "d8"]]},
+          "practice": [{"kind": "puzzles", "themes": ["skewer"], "min": 500, "max": 1000, "count": 10, "guided": 2}],
+          "test": {"kind": "puzzles", "themes": ["skewer"], "min": 500, "max": 1000, "count": 10, "pass": 8},
+          "keep": {"themes": ["skewer"], "min": 500, "max": 1000},
+          "mix": ["pin", "fork"],
+          "focus": "tactics"
+        },
+        {
+          "id": "discovered",
+          "title": "The discovered attack",
+          "idea": "Move one piece out of the way and the piece behind it attacks.",
+          "teach": [
+            "Sometimes one of your pieces blocks another. Move the front piece and the back piece suddenly attacks.",
+            "That gives you two threats in one move: the piece that moved, and the piece it uncovered.",
+            "It is strongest when the piece that moves gives check, because they have no time for anything else."
+          ],
+          "say": "Which of my pieces is hiding behind another?",
+          "show": {"lesson": "discover", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "discover"},
+            {"kind": "puzzles", "themes": ["discovered"], "min": 500, "max": 1000, "count": 10, "guided": 2}
+          ],
+          "test": {"kind": "puzzles", "themes": ["discovered"], "min": 500, "max": 1000, "count": 10, "pass": 7},
+          "keep": {"themes": ["discovered"], "min": 500, "max": 1000},
+          "mix": ["skewer", "pin", "fork"],
+          "focus": "tactics"
+        },
+        {
+          "id": "name-it",
+          "title": "Which trick is it?",
+          "idea": "In a real game nobody tells you which trick is there.",
+          "teach": [
+            "So far each set told you what to look for. Games do not.",
+            "These positions are mixed and unlabeled. Use your order: checks, captures, threats.",
+            "After each one, name the trick. Naming it is what makes you see it faster next time."
+          ],
+          "say": "Checks, captures, threats. Then name the trick.",
+          "show": {"lesson": "fork", "step": 0},
+          "practice": [{"kind": "puzzles", "themes": ["fork", "pin", "skewer", "discovered", "free", "mate1"], "min": 500, "max": 1000, "count": 12, "guided": 0}],
+          "test": {"kind": "puzzles", "themes": ["fork", "pin", "skewer", "discovered", "free", "mate1"], "min": 500, "max": 1000, "count": 12, "pass": 9},
+          "keep": {"themes": ["fork", "pin", "skewer", "discovered"], "min": 500, "max": 1000},
+          "mix": [],
+          "focus": "tactics"
+        },
+        {
+          "id": "tactics-game",
+          "title": "Tricks in a real game",
+          "idea": "See their tricks coming and stay ready for your own.",
+          "teach": [
+            "Magpie grabs anything it can take. That makes it easy to trick, and it will try the same on you.",
+            "Before each move, look for one move of theirs that would hit two of your pieces, or a piece of yours stuck in front of a better one.",
+            "Then look for the same chances for yourself."
+          ],
+          "say": "If two of my pieces can be hit by one move, I fix that first.",
+          "show": {"lesson": "fork", "step": 0},
+          "practice": [],
+          "test": {"kind": "game", "bot": "magpie", "focus": "tactics", "guard": false},
+          "keep": {"themes": ["fork", "pin", "skewer", "discovered"], "min": 600, "max": 1000},
+          "mix": ["name-it"],
+          "focus": "tactics"
+        }
+      ] },
+    { "id": "convert", "n": 5, "piece": "q", "title": "Win the won game", "promise": "Turn an extra piece or pawn into a win, every time.", "rival": "copper", "focus": "trades", "unlock": "volcano",
+      "stages": [
+        {
+          "id": "trade-up",
+          "title": "Ahead? Trade pieces",
+          "idea": "An extra piece matters more as the board empties.",
+          "teach": [
+            "When you are a piece ahead, every even trade helps you. Five pieces against four is a fight. One against none is a win.",
+            "So when you are ahead, offer trades of pieces and keep your pawns.",
+            "When you are behind, do the opposite. Keep pieces on and make things complicated."
+          ],
+          "say": "If I am ahead, I look for a trade.",
+          "show": {"lesson": "trade", "step": 0},
+          "practice": [{"kind": "lesson", "id": "trade"}],
+          "test": {"kind": "game", "bot": "copper", "focus": "trades", "guard": false, "fen": "3r2k1/pp3ppp/2n5/8/8/2N1B3/PP3PPP/3R2K1 w - - 0 1", "side": "w", "win": true},
+          "keep": {"themes": ["free"], "min": 600, "max": 1000},
+          "mix": ["take-free"],
+          "focus": "trades"
+        },
+        {
+          "id": "promote",
+          "title": "Make a new queen",
+          "idea": "A pawn that reaches the far side becomes a queen.",
+          "teach": [
+            "When few pieces are left, a pawn that reaches the last row becomes a queen. That usually decides the game.",
+            "A pawn with no enemy pawn in front of it or beside its path is called a passed pawn. Push it.",
+            "To know if their king can catch it, picture a square from the pawn to the last row. If the king cannot step inside, the pawn wins the race."
+          ],
+          "say": "Can a pawn of mine run?",
+          "show": {"lesson": "square", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "square"},
+            {"kind": "puzzles", "themes": ["promotion"], "min": 400, "max": 900, "count": 10, "guided": 2}
+          ],
+          "test": {"kind": "puzzles", "themes": ["promotion"], "min": 500, "max": 1000, "count": 10, "pass": 7},
+          "keep": {"themes": ["promotion"], "min": 500, "max": 1000},
+          "mix": ["mate1", "fork"],
+          "focus": "trades"
+        },
+        {
+          "id": "rook-mate",
+          "title": "Checkmate with one rook",
+          "idea": "The rook builds a wall and your king pushes theirs to the edge.",
+          "teach": [
+            "With a king and one rook you can always force checkmate. It takes patience.",
+            "The rook makes a wall the king cannot cross. Your king walks up until the two kings face each other.",
+            "Then a check from the side pushes their king back one row. Repeat until it reaches the edge."
+          ],
+          "say": "Wall, walk, check.",
+          "show": {"lesson": "kr", "step": 0},
+          "practice": [{"kind": "lesson", "id": "kr"}],
+          "test": {"kind": "playout", "lesson": "kr", "step": 2},
+          "keep": {"themes": ["mate2"], "min": 500, "max": 1000},
+          "mix": ["queen-mate"],
+          "focus": "trades"
+        },
+        {
+          "id": "king-walk",
+          "title": "The king leads the pawn",
+          "idea": "With one pawn left, your king goes in front of it, not behind.",
+          "teach": [
+            "With only kings and one pawn left, your king is your strongest piece. Bring it out.",
+            "Walk the king in front of the pawn. When the two kings face each other with one square between, the side that does not have to move is the one in control.",
+            "Their king must step aside, and yours clears the way for the pawn."
+          ],
+          "say": "King first, pawn second.",
+          "show": {"lesson": "opposition", "step": 0},
+          "practice": [{"kind": "lesson", "id": "opposition"}],
+          "test": {"kind": "playout", "lesson": "opposition", "step": 2},
+          "keep": {"themes": ["promotion"], "min": 600, "max": 1100},
+          "mix": ["promote"],
+          "focus": "trades"
+        },
+        {
+          "id": "trapped",
+          "title": "Nowhere to run",
+          "idea": "A piece with no safe square is lost as soon as you attack it.",
+          "teach": [
+            "Before you attack a piece, look at where it could go.",
+            "This knight on the edge has four squares. Two are blocked by its own pawns and two are guarded by you. Push the pawn to b4 and it is attacked with nowhere to run.",
+            "Pieces on the edge and pieces deep in your side of the board get trapped most often. Keep yours where they have room."
+          ],
+          "say": "If I attack it, where can it go?",
+          "show": {"fen": "6k1/pp3ppp/2p5/n7/8/3B4/PPP2PPP/6K1 w - - 0 1", "arrows": [["b2", "b4"]], "marks": ["a5", "b3", "c4"]},
+          "practice": [{"kind": "puzzles", "themes": ["trapped"], "min": 600, "max": 1100, "count": 8, "guided": 2}],
+          "test": {"kind": "puzzles", "themes": ["trapped"], "min": 600, "max": 1100, "count": 8, "pass": 6},
+          "keep": {"themes": ["trapped"], "min": 600, "max": 1100},
+          "mix": ["fork", "pin"],
+          "focus": "safe"
+        },
+        {
+          "id": "convert-game",
+          "title": "Bring it home",
+          "idea": "Win material, then trade down and finish.",
+          "teach": [
+            "Play a full game. If you get ahead, switch plans right away.",
+            "Stop hunting for more. Keep everything protected, offer trades, and push a pawn toward a new queen.",
+            "A simple win is a good win."
+          ],
+          "say": "If I am ahead, I trade pieces and keep things simple.",
+          "show": {"lesson": "trade", "step": 0},
+          "practice": [],
+          "test": {"kind": "game", "bot": "copper", "focus": "trades", "guard": false},
+          "keep": {"themes": ["promotion", "mate2"], "min": 600, "max": 1100},
+          "mix": ["trade-up", "promote"],
+          "focus": "trades"
+        }
+      ] },
+    { "id": "further", "n": 6, "piece": "k", "title": "Think one move further", "promise": "Picture their best reply, and know what to do when nothing is happening.", "rival": "rook-e", "focus": "clean", "unlock": "royal",
+      "stages": [
+        {
+          "id": "their-best",
+          "title": "Picture their best reply",
+          "idea": "A move is only good if it is still good after their best answer.",
+          "teach": [
+            "Choose your move. Before you play it, switch sides in your head and look for their strongest reply.",
+            "Here White would love to attack, but Black threatens checkmate on d1 first. White has to give the king an escape square or guard d1.",
+            "If their best reply hurts, pick another move. This one habit removes most of the mistakes that are left."
+          ],
+          "say": "After my move, what is their best reply?",
+          "show": {"fen": "3r2k1/5ppp/8/8/8/8/R4PPP/6K1 w - - 0 1", "arrows": [["d8", "d1"]], "marks": ["g1"]},
+          "practice": [{"kind": "puzzles", "themes": ["defend"], "min": 600, "max": 1100, "count": 10, "guided": 1}],
+          "test": {"kind": "puzzles", "themes": ["defend"], "min": 600, "max": 1100, "count": 10, "pass": 7},
+          "keep": {"themes": ["defend"], "min": 600, "max": 1100},
+          "mix": ["their-threat", "name-it"],
+          "focus": "clean"
+        },
+        {
+          "id": "three-deep",
+          "title": "Three moves deep",
+          "idea": "Follow the checks until they run out.",
+          "teach": [
+            "Longer checkmates are built from the same steps you already know. Check, they answer, check again.",
+            "Checks are the easiest moves to look ahead with, because the replies are so few.",
+            "Follow each check to the end in your head before you move a piece."
+          ],
+          "say": "Follow every check to the end.",
+          "show": {"lesson": "ladder", "step": 0},
+          "practice": [{"kind": "puzzles", "themes": ["mate2", "mate3"], "min": 600, "max": 1100, "count": 10, "guided": 1}],
+          "test": {"kind": "puzzles", "themes": ["mate3"], "min": 600, "max": 1100, "count": 10, "pass": 7},
+          "keep": {"themes": ["mate3"], "min": 600, "max": 1100},
+          "mix": ["mate2", "fork"],
+          "focus": "mates"
+        },
+        {
+          "id": "quiet-plan",
+          "title": "When nothing is happening",
+          "idea": "No trick available? Improve your worst piece.",
+          "teach": [
+            "Most moves in a game have no trick in them. That is when players drift and make a careless move.",
+            "Instead, find your piece that is doing the least and give it a better square.",
+            "Rooks want lines with no pawns on them. Knights want the center. Bishops want long clear diagonals."
+          ],
+          "say": "If I see no trick, I improve my worst piece.",
+          "show": {"lesson": "worst", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "files"},
+            {"kind": "lesson", "id": "worst"}
+          ],
+          "test": {"kind": "game", "bot": "gargoyle", "focus": "clean", "guard": false},
+          "keep": {"themes": ["fork", "pin", "defend"], "min": 700, "max": 1100},
+          "mix": [],
+          "focus": "clean"
+        },
+        {
+          "id": "attack",
+          "title": "Attack the king",
+          "idea": "Bring more attackers than they have defenders.",
+          "teach": [
+            "An attack on the king works when you have more pieces near it than they do.",
+            "Count the pieces on that side of the board. If you have more, look for checks and captures that open the king up.",
+            "If you do not have more yet, bring one more piece over first."
+          ],
+          "say": "Count attackers and defenders near the king.",
+          "show": {"lesson": "attack", "step": 0},
+          "practice": [
+            {"kind": "lesson", "id": "attack"},
+            {"kind": "puzzles", "themes": ["mate2", "mate3"], "min": 700, "max": 1200, "count": 8, "guided": 0}
+          ],
+          "test": {"kind": "puzzles", "themes": ["mate2", "mate3"], "min": 700, "max": 1200, "count": 8, "pass": 6},
+          "keep": {"themes": ["mate2", "mate3"], "min": 700, "max": 1200},
+          "mix": ["three-deep"],
+          "focus": "mates"
+        },
+        {
+          "id": "full-game",
+          "title": "The whole game",
+          "idea": "Everything you have learned, in one clean game.",
+          "teach": [
+            "This is the last stage of the path. First a mixed set of everything, with no labels.",
+            "Then one full game against Rookie. The goal is a clean game: no move that throws the game away.",
+            "You know how to do each part. Take your time on every move."
+          ],
+          "say": "Their threat. My checks, captures, threats. Is it safe?",
+          "show": {"fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4"},
+          "practice": [{"kind": "puzzles", "themes": ["free", "fork", "pin", "skewer", "discovered", "trapped", "mate1", "mate2", "mate3", "promotion", "defend"], "min": 800, "max": 1200, "count": 15, "guided": 0, "need": 11}],
+          "test": {"kind": "game", "bot": "rook-e", "focus": "clean", "guard": false},
+          "keep": {"themes": ["free", "fork", "pin", "skewer", "discovered", "trapped", "mate2", "defend"], "min": 800, "max": 1200},
+          "mix": [],
+          "focus": "clean"
+        }
+      ] }
+  ]
+}

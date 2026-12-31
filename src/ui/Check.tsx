@@ -3,9 +3,9 @@ import { Board } from '../board/Board'
 import { CHECK_LENGTH, checkPuzzle, checkStep, KEY, loadPuzzles, type Puzzle } from '../core/puzzles'
 import { stepOf } from '../core/rewards'
 import { tryMove } from '../core/tactics'
-import { getState, update, useStore } from '../core/store'
+import { update, useStore } from '../core/store'
 import { sfx } from '../core/sound'
-import { Btn, Panel, Screen, Table, go } from './bits'
+import { Btn, Dots, Frame, Panel, Screen, Table, go } from './bits'
 import { arrowOf } from './Play'
 
 /** Ten puzzles that home in on your level: right makes the next one harder, wrong makes it easier. */
@@ -28,12 +28,11 @@ export function Check() {
     }, ok ? 700 : 1500)
   }
   if (fail) return <Screen title="Level check"><p class="notice">The puzzles did not load. Check your connection and reload.</p></Screen>
-  if (n >= CHECK_LENGTH) return <Screen title="You're all set"><Panel tone="good"><h2>Starting at puzzle level {getState().puzzle}</h2><p>That is only where we begin. Every puzzle and game nudges it, so training stays at the edge of what you can do.</p><div class="row"><Btn kind="primary" onClick={() => go('home')}>See today's training</Btn></div></Panel></Screen>
+  if (n >= CHECK_LENGTH) return <Screen title="You're all set"><Panel tone="good"><h2>Your starting point is set</h2><p>That is only where we begin. Every puzzle and game adjusts it, so training stays at the edge of what you can do.</p><div class="row"><Btn kind="primary" onClick={() => go('home')}>See your path</Btn></div></Panel></Screen>
   if (!p) return <Screen title="Level check"><p>Loading puzzles</p></Screen>
   const side = p.fen.split(' ')[1] as 'w' | 'b'
-  return <Screen title="Level check" sub="Ten quick puzzles. Some will be too hard on purpose. Skipping is fine." wide>
+  return <Frame title="Level check" back={() => go('home')} dots={<Dots n={CHECK_LENGTH} got={'x'.repeat(n)} at={n} />}>
     <Table board={<Board key={p.fen} fen={ans ? tryMove(p.fen, ans.uci)!.after.fen() : p.fen} side={side} last={arrowOf(ans?.uci ?? p.last)} mover={ans ? null : side} onMove={answer} />}>
-      <div class="pipsrow" role="img" aria-label={`Puzzle ${n + 1} of ${CHECK_LENGTH}`}>{Array.from({ length: CHECK_LENGTH }, (_, i) => <i key={i} class={i < n ? 'on' : i === n ? 'now' : ''} />)}</div>
-      <Panel><h2>{ans ? (ans.ok ? 'Yes!' : `It was ${tryMove(p.fen, p.line[0])!.move.san}`) : `${side === 'w' ? 'White' : 'Black'} to move`}</h2><p>{ans ? (ans.ok ? 'Next one is harder.' : 'Next one is easier.') : 'Find the best move.'}</p><Btn onClick={() => answer(null)} disabled={!!ans}>I don't see it</Btn></Panel>
-    </Table></Screen>
+      <Panel><h2>{ans ? (ans.ok ? 'Yes!' : `It was ${tryMove(p.fen, p.line[0])!.move.san}`) : `${side === 'w' ? 'White' : 'Black'} to move`}</h2><p>{ans ? (ans.ok ? 'Next one is harder.' : 'Next one is easier.') : n ? 'Find the best move.' : 'Find the best move. Some will be too hard on purpose, so skipping is fine.'}</p><Btn onClick={() => answer(null)} disabled={!!ans}>I don't see it</Btn></Panel>
+    </Table></Frame>
 }

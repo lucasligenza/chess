@@ -24,10 +24,12 @@ export interface Settings {
   stretch: -1 | 0 | 1
   repertoire: string[]
   palette: string; sparks: string; tilt: number; pixel: number; flat: boolean; effects: 0 | 1 | 2; coords: boolean; sound: boolean
+  /** Which default view this save has been given. The board became 2D in the second one. */
+  view?: number; peers?: boolean; openAll?: boolean
 }
 export interface Card { id: string; fen: string; answer: string; note: string; skill: Skill; due: number; from: string; line?: string[]; srs?: Srs }
 export interface Ply { fen: string; uci: string; san: string; mine: boolean; cp?: number; ex?: Explanation }
-export interface Game { id: string; at: number; bot: string; side: 'w' | 'b'; result: 1 | 0 | 0.5; rated: boolean; opening: string; accuracy: number; plies: Ply[] }
+export interface Game { id: string; at: number; bot: string; side: 'w' | 'b'; result: 1 | 0 | 0.5; rated: boolean; opening: string; accuracy: number; plies: Ply[]; focus?: string; stage?: string; helped?: boolean; scored?: boolean }
 /** Memory of one item: when it is due, how stable it is in days, how hard it has been, and whether the last try was right. */
 export interface Srs { due: number; s: number; d: number; reps: number; lapses: number; last: number; hit: boolean }
 export interface State {
@@ -47,8 +49,20 @@ export interface State {
   match?: Match; checking?: { n: number; level: number; seen: string[] }
   /** Removed review cards, and when the person last chose to start over. Both keep old copies from coming back. */
   gone?: string[]; reset?: number
+  path?: PathState
 }
-export interface Match { at: number; bot: string; level: number; side: 'w' | 'b'; plies: Ply[]; helped: boolean }
+export interface Match { at: number; bot: string; level: number; side: 'w' | 'b'; plies: Ply[]; helped: boolean; fen?: string; focus?: string; stage?: string; guard?: boolean; test?: boolean }
+/** One stop on the path. Stars are never taken away. */
+export interface StageProg { step: number; stars: 0 | 1 | 2 | 3; fails: number; at?: number; placed?: boolean; later?: boolean; used?: boolean; keep?: { due: number; gap: number; missed?: boolean } }
+export interface PathState {
+  stages: Record<string, StageProg>
+  /** The set being worked on, so a refresh picks up at the same question. */
+  run?: { stage: string; got: string; used: string[]; extra?: boolean; early?: boolean; again?: boolean }
+  result?: { stage: string; pass: boolean; got: number; of: number }
+  day?: { key: string; warm: number; warmDone: number; check?: string; got: string; used: string[]; learned: number; game: 0 | 1 | 2; moved: string[]; tired?: boolean }
+  focusRun: string; from?: string; placedAt?: number; greeted?: boolean; quick?: boolean
+  news: { key: string; big: string; small: string; piece?: 'p' | 'n' | 'b' | 'r' | 'q' | 'k' }[]
+}
 
 export const defaults = (): State => ({
   v: 1, updated: 0, started: false, rating: 600, ratedGames: 0, puzzle: 600, history: [],
@@ -56,7 +70,7 @@ export const defaults = (): State => ({
     voice: 'every', style: 'show', detail: 'full', guard: true, threats: true, loose: true, prizes: true, why: true, outlook: true, grades: true, dots: true, evalBar: true, minutes: 20,
     focus: { play: 2, tactics: 3, vision: 1, openings: 1, middlegame: 2, endgame: 1 }, adapt: true, stretch: 0,
     repertoire: ['italian', 'e4-rest', 'e5-black', 'qgd'],
-    palette: 'ember', sparks: 'classic', tilt: 52, pixel: 1.25, flat: false, effects: 2, coords: true, sound: true,
+    palette: 'ember', sparks: 'classic', tilt: 52, pixel: 1.25, flat: true, view: 2, effects: 2, coords: true, sound: true,
   },
   games: [], cards: [], lines: {}, lessons: {}, themes: {}, skills: [], days: {}, seen: [], vision: { best: {} }, earned: {}, form: '',
 })
@@ -66,7 +80,8 @@ export function hydrate(x: unknown): State {
   const d = defaults()
   if (!x || typeof x !== 'object') return d
   const s = x as Partial<State>
-  return { ...d, ...s, settings: { ...d.settings, ...s.settings, focus: { ...d.settings.focus, ...s.settings?.focus } }, vision: { best: { ...s.vision?.best } } }
+  const flat = s.settings?.view === 2 ? s.settings.flat ?? true : true
+  return { ...d, ...s, settings: { ...d.settings, ...s.settings, flat, view: 2, focus: { ...d.settings.focus, ...s.settings?.focus } }, vision: { best: { ...s.vision?.best } } }
 }
 
 const KEY = 'pixel-chess-trainer'

@@ -1,27 +1,30 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess, type Square } from 'chess.js'
 import { Board } from '../board/Board'
 import type { Mark } from '../board/scene'
 import { hanging, NAME } from '../core/tactics'
 import { loadPuzzles, type Puzzle } from '../core/puzzles'
 import { log, update, useStore } from '../core/store'
-import { ofVision, VISION_GOAL } from '../core/mastery'
+import { ofVision } from '../core/mastery'
 import { sfx } from '../core/sound'
-import { Btn, Panel, Pips, Screen, Table, go } from './bits'
+import { Btn, Frame, Panel, Pips, Table, go } from './bits'
+import { pathOf, report } from '../core/path'
+import { onPath, onward, sender } from './flow'
 
 const TABS = [['loose', 'Loose pieces'], ['squares', 'Name the square'], ['knight', 'Knight routes']] as const
 export function Vision({ sub }: { sub?: string }) {
   const s = useStore()
   const tab = TABS.some(([t]) => t === sub) ? sub! : 'loose'
-  return <Screen title="Board vision" sub="Short drills that make you see threats without searching for them." wide>
-    <div class="chips">{TABS.map(([t, l]) => <button key={t} aria-pressed={tab === t} onClick={() => go('vision/' + t)}>{l} <Pips level={ofVision(s, t)} label={false} /></button>)}</div>
-    <p class="opening">Best {s.vision.best[tab] ?? 0}. {tab === 'squares' ? `Find ${VISION_GOAL[tab]} in 30 seconds` : `Get ${VISION_GOAL[tab]} in a row`} to master it.</p>
-    {tab === 'loose' ? <Loose /> : tab === 'squares' ? <Squares /> : <Knight />}
-  </Screen>
+  const free = sub === 'loose1'
+  return <Frame title={free ? 'Loose piece drill' : TABS.find(([t]) => t === tab)![1]} back={() => go(onPath() ? 'home' : 'practice')} dots={!free && <Pips level={ofVision(s, tab)} label={false} />}>
+    {tab === 'loose' ? <Loose key={sub} free={free} /> : tab === 'squares' ? <Squares /> : <Knight />}
+  </Frame>
 }
 const best = (k: string, v: number) => update((s) => ({ vision: { best: { ...s.vision.best, [k]: Math.max(v, s.vision.best[k] ?? 0) } } }))
 
-function Loose() {
+/** The free version only asks about pieces with no defender at all, which is where the path starts. */
+function Loose({ free }: { free: boolean }) {
+  const path = useRef(free && sender()?.test.kind === 'vision'), st = useStore(), done = path.current && pathOf(st).result?.pass
   const [list, setList] = useState<Puzzle[]>([]), [n, setN] = useState(0), [run, setRun] = useState(0)
   useEffect(() => { loadPuzzles().then(setList) }, [])
   const pos = useMemo(() => {
@@ -30,7 +33,7 @@ function Loose() {
       if (c.inCheck()) continue
       const me = c.turn(), color = Math.random() < 0.5 ? me : me === 'w' ? 'b' : 'w'
       const h = hanging(p.fen, color)
-      if (h.length >= 1 && h.length <= 3) return { fen: p.fen, side: me, color, answer: h }
+      if (h.length >= 1 && h.length <= 3 && (!free || h.every((x) => x.free))) return { fen: p.fen, side: me, color, answer: h }
     }
     return null
   }, [list, n])
@@ -39,15 +42,15 @@ function Loose() {
   const want = new Set(pos.answer.map((h) => h.square)), yours = pos.color === pos.side
   const check = () => {
     const ok = pick.length === want.size && pick.every((q) => want.has(q))
-    sfx(ok ? 'good' : 'bad'); setShown(true); log('vision'); const r = ok ? run + 1 : 0; setRun(r); best('loose', r)
+    sfx(ok ? 'good' : 'bad'); setShown(true); log('vision'); const r = ok ? run + 1 : 0; setRun(r); best(free ? 'loose1' : 'loose', r); if (path.current && ok) report('vision', 'loose1', true, r)
   }
   const marks: Mark[] = shown ? [...pos.answer.map((h) => ({ square: h.square, tone: 'good' as const })), ...pick.filter((q) => !want.has(q)).map((q) => ({ square: q, tone: 'bad' as const }))] : pick.map((q) => ({ square: q, tone: 'info' as const }))
   return <Table board={<Board fen={pos.fen} side={pos.side} marks={marks} onSquare={shown ? () => {} : (q) => setPick((p) => (p.includes(q) ? p.filter((x) => x !== q) : [...p, q]))} />}>
-    <Panel><h2>Tap every {pos.color === 'w' ? 'white' : 'black'} piece that could be won right now</h2><p>{yours ? 'These are yours. What would you lose if it were their turn?' : 'These are theirs. What can you win?'} A piece counts if taking it gains material after the trades on that square.</p>
-      <p>Streak {run}.</p>
+    <Panel><h2>Tap every {pos.color === 'w' ? 'white' : 'black'} piece that could be won right now</h2><p>{yours ? 'These are yours. What would you lose if it were their turn?' : 'These are theirs. What can you win?'} {free ? 'Look for pieces nothing protects.' : 'It counts if taking it gains material after the trades.'}</p>
+      <p><b>{path.current ? `${Math.min(run, 5)} of 5 in a row` : `${run} in a row, best ${st.vision.best[free ? 'loose1' : 'loose'] ?? 0}`}</b></p>
       {!shown ? <Btn kind="primary" onClick={check} disabled={!pick.length}>Check</Btn> : <>
         {pos.answer.map((h) => <p key={h.square}>The {NAME[h.piece]} on {h.square} {h.free ? 'has no defender' : `is defended, but still loses about ${h.gain}`}. The piece on {h.by} can take it.</p>)}
-        <Btn kind="primary" onClick={() => { setPick([]); setShown(false); setN(n + 1) }}>Next</Btn></>}
+        {done ? <Btn kind="primary" onClick={onward}>Continue your path</Btn> : <Btn kind="primary" onClick={() => { setPick([]); setShown(false); setN(n + 1) }}>Next</Btn>}</>}
     </Panel></Table>
 }
 

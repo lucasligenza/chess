@@ -1,9 +1,10 @@
 import { BOTS, botName } from './bots'
+import { pathOpens } from './path'
 import { KQ_LESSON, ofSrs, ofTheme } from './mastery'
 import { THEMES } from './puzzles'
 import { SPARKS } from '../board/sparks'
 import { PALETTES } from '../board/palettes'
-import { dayKey, streak, type Game, type State } from './store'
+import { streak, type Game, type State } from './store'
 
 /** Rank is the average of game and puzzle level, in steps small enough to feel. It only ever goes up. */
 const PIECES = ['Pawn', 'Knight', 'Bishop', 'Rook', 'Queen', 'King'] as const
@@ -66,21 +67,7 @@ export function thenAndNow(s: State): Change[] {
   if (first && last && s.history.length >= 10) out.push({ label: 'Puzzle level', then: String(first.p), now: String(last.p), better: last.p > first.p })
   return out
 }
-/** What today moved, for the end of a session. */
-export function today(s: State, now = Date.now()) {
-  const k = dayKey(now), before = s.history.filter((h) => dayKey(h.at) !== k).at(-1) ?? s.history[0], h = s.history.filter((x) => dayKey(x.at) === k)
-  return { puzzle: before && h.length ? s.puzzle - before.p : 0, game: before && h.length ? s.rating - before.r : 0, earned: goals(s).filter((g) => s.earned[g.id] && dayKey(s.earned[g.id]) === k) }
-}
-
-/** Training wheels come off when the games show you no longer need them, and go back on if you do. */
-export function helperTip(s: State): { text: string; on: boolean } | null {
-  const g = full(s).filter((x) => x.at > (s.tipAt ?? 0)).slice(0, 3)
-  if (s.settings.loose && g.length === 3 && g.every((x) => !loose(x))) return { on: false, text: 'Three games without leaving a piece loose. Ready to try without the danger marks?' }
-  if (!s.settings.loose && g.length >= 2 && g.slice(0, 2).every((x) => loose(x) >= 2)) return { on: true, text: 'A few pieces slipped away in your last two games. Want the danger marks back for a while?' }
-  return null
-}
-
-/** Extras only. Nothing that trains you is ever locked. */
+/** Extras only: looks, blasts and rivals. The path opens them, and anything earned before the path stays open. */
 export interface Unlock { id: string; kind: 'look' | 'blast' | 'rival'; goal: string }
 export const UNLOCKS: Unlock[] = [
   { id: 'gold', kind: 'blast', goal: 'solve1' }, { id: 'midnight', kind: 'look', goal: 'solve10' }, { id: 'magpie', kind: 'rival', goal: 'beat-pebble' },
@@ -90,4 +77,4 @@ export const UNLOCKS: Unlock[] = [
 ]
 export const unlockName = (u: Unlock) => (u.kind === 'look' ? `${PALETTES[u.id].name} colors` : u.kind === 'blast' ? `${SPARKS[u.id].name} blasts` : `${botName(u.id)}, a new rival`)
 export const rewardOf = (goal: string) => UNLOCKS.find((u) => u.goal === goal)
-export const isOpen = (s: State, id: string) => { const u = UNLOCKS.find((x) => x.id === id); return !u || !!s.earned[u.goal] }
+export const isOpen = (s: State, id: string) => { const u = UNLOCKS.find((x) => x.id === id); return !u || !!s.earned[u.goal] || pathOpens(s, id) }

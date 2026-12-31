@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 import { BoardScene, type ArrowSpec, type Badge, type Look, type Mark } from './scene'
-import { iconCanvas } from './pieces'
+import { spriteCanvas } from './pieces'
+import { FrameCtx } from '../ui/frame'
 import { glyphCells, type GlyphKind } from './glyphs'
 import { PALETTES } from './palettes'
 import { useStore } from '../core/store'
@@ -30,7 +31,8 @@ export interface BoardProps {
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast, badges = [], outlooks, fill }: BoardProps) {
+export function Board({ fen, last, side, mover = null, onMove, onSquare, marks = [], arrows = [], blast, badges = [], outlooks, fill: full }: BoardProps) {
+  const framed = useContext(FrameCtx), fill = full || !!framed
   const s = useStore().settings
   const pal = PALETTES[s.palette] ?? PALETTES.ember
   const look: Look = { tilt: s.tilt, pixel: s.pixel, flat: s.flat, effects: reduced() ? 0 : s.effects, coords: s.coords, sparks: s.sparks, fill }
@@ -158,7 +160,7 @@ const urls = new Map<string, string>()
 export function Icon({ type, color, size = 20 }: { type: PieceSymbol; color: Color; size?: number }) {
   const p = PALETTES[useStore().settings.palette] ?? PALETTES.ember
   const k = type + color + p.name
-  if (!urls.has(k)) urls.set(k, iconCanvas(type, color === 'w' ? p.white : p.black, color === 'w' ? '#2a1418' : p.white).toDataURL())
+  if (!urls.has(k)) urls.set(k, spriteCanvas(type, color, p).toDataURL())
   return <img src={urls.get(k)} width={size} height={size} alt="" class="icon" />
 }
 

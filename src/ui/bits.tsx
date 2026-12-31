@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { FrameCtx, type FrameInfo } from './frame'
 import { engineStatus, onEngine, warmUp } from '../core/engine'
 import { Glyph } from '../board/Board'
 import { LEVELS, type Level } from '../core/mastery'
@@ -13,7 +14,21 @@ export function Screen({ title, sub, children, wide }: { title: string; sub?: st
   return <main class={wide ? 'screen wide' : 'screen'}><header><h1>{title}</h1>{sub && <p>{sub}</p>}</header>{children}</main>
 }
 /** Board on one side, coach on the other. Stacks on a phone. */
-export const Table = ({ board, children, first }: { board: ComponentChildren; children: ComponentChildren; first?: boolean }) => <div class={first ? 'table first' : 'table'}><div class="left">{board}</div><div class="right">{children}</div></div>
+export function Table({ board, children }: { board: ComponentChildren; children: ComponentChildren }) {
+  const f = useContext(FrameCtx), words = useRef<HTMLDivElement>(null)
+  // Long texts get a tighter setting before anything has to scroll.
+  useLayoutEffect(() => { const p = words.current?.querySelector(':scope > .panel'); if (!p) return; p.classList.remove('tiny'); if (p.scrollHeight > p.clientHeight + 1) p.classList.add('tiny') })
+  if (!f) return <div class="table"><div class="left">{board}</div><div class="right">{children}</div></div>
+  return <main class={'stage frame' + (board ? '' : ' plain')}><header><button class="back" aria-label="Back" onClick={f.back}>&lt;</button><h1>{f.title}</h1>{f.dots}</header>{board && <div class="play">{board}</div>}<div class="words" ref={words}>{children}</div></main>
+}
+/** Gives the Table inside it the whole screen, so the board is big and nothing needs scrolling. */
+export function Frame({ children, ...info }: FrameInfo & { children: ComponentChildren }) {
+  useLayoutEffect(() => { document.documentElement.classList.add('staged'); scrollTo(0, 0); return () => document.documentElement.classList.remove('staged') }, [])
+  return <FrameCtx.Provider value={info}>{children}</FrameCtx.Provider>
+}
+export function Dots({ n, got, at }: { n: number; got: string; at: number }) {
+  return <div class="dots" role="img" aria-label={`${Math.min(at + 1, n)} of ${n}`}>{Array.from({ length: n }, (_, i) => <i key={i} class={got[i] === '1' ? 'yes' : got[i] === '0' ? 'no' : got[i] ? 'seen' : i === at ? 'now' : ''} />)}</div>
+}
 export const Panel = ({ children, tone }: { children: ComponentChildren; tone?: string }) => <section class={'panel ' + (tone ?? '')}>{children}</section>
 export const Btn = ({ children, onClick, kind = '', disabled }: { children: ComponentChildren; onClick: () => void; kind?: string; disabled?: boolean }) => <button class={'btn ' + kind} onClick={onClick} disabled={disabled}>{children}</button>
 
@@ -39,7 +54,7 @@ export function Explain({ ex, san, onLine, hideBetter }: { ex: Explanation; san:
     <h2>{ex.headline}</h2>
     {(full ? ex.why : ex.why.slice(0, 1)).map((w) => <p key={w}>{w}</p>)}
     {!hideBetter && ex.better && <div class="better"><p><b>{ex.verdict === 'great' || ex.verdict === 'good' ? 'Slightly better' : 'Better'}: {ex.better.san}</b> {(full ? ex.better.why : ex.better.why.slice(0, 1)).join(' ')}</p></div>}
-    {!hideBetter && ex.peers && <p class="peers">{ex.peers}</p>}
+    {!hideBetter && ex.peers && getState().settings.peers && <p class="peers">{ex.peers}</p>}
     {!hideBetter && onLine && (ex.better || ex.punish) && <div class="row">
       {ex.better && <Btn kind="small" onClick={() => onLine(ex.better!.pv, 'before')}>Show the better line</Btn>}
       {ex.punish && <Btn kind="small" onClick={() => onLine(ex.punish!.pv, 'after')}>Show what goes wrong</Btn>}

@@ -16,8 +16,13 @@ export function Review({ sub }: { sub?: string }) {
   if (g) return <Detail key={g.id} g={g} />
   return <Screen title="Review" sub="Your last thirty games, plus any game you paste in.">
     <EngineNote /><Paste />
-    <section class="panel"><h2>Games</h2>{s.games.length ? <div class="lines">{s.games.map((x) => <div key={x.id}><span><b>{x.result === 1 ? 'Won' : x.result === 0 ? 'Lost' : 'Drew'} against {botName(x.bot)}</b><small>{new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. {x.opening || 'Unnamed opening'}. Accuracy {x.accuracy}%</small></span><Btn onClick={() => go('review/' + x.id)}>Open</Btn></div>)}</div> : <p>Nothing yet. Finish a game and it shows up here.</p>}</section>
+    <Games all />
   </Screen>
+}
+
+export function Games({ all }: { all?: boolean }) {
+  const s = useStore()
+  return <section class="panel"><h2>Your games</h2>{s.games.length ? <div class="lines">{s.games.slice(0, all ? 30 : 5).map((x) => <div key={x.id}><span><b>{x.result === 1 ? 'Won' : x.result === 0 ? 'Lost' : 'Drew'} against {botName(x.bot)}</b><small>{new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. {x.opening || 'Unnamed opening'}. Accuracy {x.accuracy}%</small></span><Btn onClick={() => go('review/' + x.id)}>Open</Btn></div>)}</div> : <p>Nothing yet. Finish a game and it shows up here.</p>}{!all && <Btn kind="small" onClick={() => go('review')}>All games, or paste one in</Btn>}</section>
 }
 
 function Paste() {
@@ -67,7 +72,7 @@ function Detail({ g }: { g: Game }) {
         {top && <p><b>Main lesson: {SKILL_INFO[top[0] as keyof typeof SKILL_INFO].label.toLowerCase()}.</b> {SKILL_INFO[top[0] as keyof typeof SKILL_INFO].advice}</p>}</Panel>
       {p.ex ? <Panel><Explain ex={p.ex} san={p.san} />{p.ex.better && <Btn onClick={() => setPeek(!peek)}>{peek ? 'Back to the move played' : 'See both on the board'}</Btn>}</Panel> : <Panel><h2>{p.san}</h2><p>{p.mine ? 'This move was not analyzed.' : 'Their move.'}</p></Panel>}
       {mistakes.length > 0 && <Panel><h2>Turning points</h2><div class="chips">{mistakes.map(({ p: x, i }) => <button key={i} aria-pressed={i === view} onClick={() => setView(i)}>{Math.floor(i / 2) + 1}. {x.san}</button>)}</div><Btn kind="primary" onClick={() => go('puzzles/mine')}>Practice these</Btn></Panel>}
-      <Btn kind="small" onClick={() => go('review')}>All games</Btn>
+      <div class="row"><Btn kind="small" onClick={() => go('home')}>Back to your path</Btn><Btn kind="small" onClick={() => go('review')}>All games</Btn></div>
     </Table></Screen>
 }
 

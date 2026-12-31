@@ -1,4 +1,4 @@
-import { hydrate, type Card, type Game, type Srs, type State } from './store'
+import { hydrate, type Card, type Game, type PathState, type Srs, type StageProg, type State } from './store'
 
 /** How much real training a save holds, used to decide whose levels to trust. */
 export const effort = (s: State) => Object.values(s.themes).reduce((n, t) => n + t.seen, 0) + s.ratedGames * 5 + (s.checked ? 1 : 0)
@@ -17,6 +17,12 @@ const byTime = <T extends { at: number }>(a: T[], b: T[], max: number) => [...ne
 const srs = (x: Srs, y: Srs) => (y.last > x.last ? y : x)
 const judged = (g: Game) => g.plies.filter((p) => p.ex).length
 
+const stage = (x: StageProg, y: StageProg): StageProg => {
+  const hi = y.stars > x.stars || (y.stars === x.stars && y.step > x.step) ? y : x, stars = Math.max(x.stars, y.stars) as StageProg['stars']
+  return { ...hi, stars, fails: Math.max(x.fails, y.fails), later: stars ? false : hi.later, used: x.used || y.used, keep: (y.keep?.due ?? 0) > (x.keep?.due ?? 0) ? y.keep : x.keep }
+}
+const path = (a?: PathState, b?: PathState): PathState | undefined => (a && b ? { ...b, ...a, stages: keys(a.stages, b.stages, stage), greeted: a.greeted || b.greeted, placedAt: Math.min(a.placedAt ?? Infinity, b.placedAt ?? Infinity) || undefined } : a ?? b)
+
 /**
  * Joins two saves so that nothing earned on either side is lost, whichever was written last.
  * Only "Start over" and loading a backup win outright, because the person asked for that.
@@ -28,13 +34,13 @@ export function merge(a: State, b: State): State {
   if (!fresh.started) return old
   const lead = effort(old) > effort(fresh) ? old : fresh, gone = [...new Set([...(fresh.gone ?? []), ...(old.gone ?? [])])].slice(0, 300)
   return {
-    ...old, ...fresh, match: fresh.match, updated: fresh.updated, gone,
+    ...old, ...fresh, match: fresh.match, path: path(fresh.path, old.path), updated: fresh.updated, gone,
     rating: lead.rating, ratedGames: lead.ratedGames, puzzle: lead.puzzle, form: lead.form, checked: lead.checked ?? fresh.checked ?? old.checked,
     // A brand new setup on another browser must not replace choices made over real training.
     settings: effort(fresh) || !effort(old) ? fresh.settings : old.settings,
     rank: a.rank === undefined && b.rank === undefined ? undefined : Math.max(a.rank ?? 0, b.rank ?? 0),
     history: byTime(old.history, fresh.history, 300), skills: byTime(old.skills, fresh.skills, 150),
-    games: byId(fresh.games, old.games, (x, y) => (judged(y) > judged(x) ? y : x)).sort((x, y) => y.at - x.at).slice(0, 30),
+    games: byId(fresh.games, old.games, (x, y) => (judged(y) > judged(x) || (y.scored && !x.scored) ? y : x)).sort((x, y) => y.at - x.at).slice(0, 30),
     cards: byId<Card>(fresh.cards, old.cards, (x, y) => ((y.srs?.last ?? 0) > (x.srs?.last ?? 0) ? y : x)).filter((c) => !gone.includes(c.id)).slice(0, 200),
     lines: keys(fresh.lines, old.lines, srs), lessons: keys(fresh.lessons, old.lessons, srs),
     themes: keys(fresh.themes, old.themes, (x, y) => (y.seen > x.seen ? y : x)),
